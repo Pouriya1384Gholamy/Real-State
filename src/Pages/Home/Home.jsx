@@ -1,4 +1,10 @@
 import React, { useEffect, useState } from "react";
+import homeHeroImage from "../../assets/home-hero.jpg";
+import visionImage from "../../assets/vision.jpg";
+import consultantOneImage from "../../assets/consultant-1.jpg";
+import consultantTwoImage from "../../assets/consultant-2.jpg";
+import apartmentImage from "../../assets/featured-apartment.jpg";
+import saadatabadImage from "../../assets/featured-saadatabad.jpg";
 
 /* ============================================================
    Home.jsx — خانه‌نگار (React + Tailwind CSS)
@@ -9,10 +15,10 @@ import React, { useEffect, useState } from "react";
    ============================================================ */
 
 const IMAGES = {
-  hero: "https://images.pexels.com/photos/13752348/pexels-photo-13752348.jpeg?auto=compress&cs=tinysrgb&w=2000",
-  vision: "https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&w=200&q=70",
-  avatar1: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=70",
-  avatar2: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=70",
+  hero: homeHeroImage,
+  vision: visionImage,
+  avatar1: consultantOneImage,
+  avatar2: consultantTwoImage,
 };
 
 const NAV_LINKS = [
@@ -36,17 +42,17 @@ const PROJECTS = [
   {
     title: "آپارتمان مدرن در زعفرانیه",
     text: "۱۴۵ متر، ۳ خواب، نوساز و خوش‌نقشه",
-    image: "https://images.pexels.com/photos/4626268/pexels-photo-4626268.jpeg?auto=compress&cs=tinysrgb&w=800",
+    image: apartmentImage,
   },
   {
     title: "ویلای دنج در کردان",
     text: "۳۲۰ متر زمین، استخر اختصاصی و چشم‌انداز باز",
-    image: "https://images.pexels.com/photos/13752348/pexels-photo-13752348.jpeg?auto=compress&cs=tinysrgb&w=800",
+    image: homeHeroImage,
   },
   {
     title: "واحد نورگیر در سعادت‌آباد",
     text: "۱۱۰ متر، ۲ خواب، دسترسی عالی و امکانات کامل",
-    image: "https://images.pexels.com/photos/31737862/pexels-photo-31737862.jpeg?auto=compress&cs=tinysrgb&w=800",
+    image: saadatabadImage,
   },
 ];
 
