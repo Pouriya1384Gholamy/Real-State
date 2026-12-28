@@ -26,11 +26,11 @@ const IMAGES = {
 };
 
 const NAV_LINKS = [
-  { label: "خانه", icon: "home" },
-  { label: "خرید ملک", icon: "search" },
-  { label: "اجاره", icon: "building" },
-  { label: "فروش ملک", icon: "layers" },
-  { label: "تماس با ما", icon: "mail" },
+  { label: "خانه", mobileLabel: "خانه", icon: "home" },
+  { label: "خرید ملک", mobileLabel: "خرید", icon: "search" },
+  { label: "اجاره", mobileLabel: "اجاره", icon: "building" },
+  { label: "فروش ملک", mobileLabel: "فروش", icon: "layers" },
+  { label: "تماس با ما", mobileLabel: "تماس", icon: "mail" },
 ];
 
 const RADIAL_ITEMS = [
@@ -414,7 +414,7 @@ function BottomNav({ active, onSelect, t }) {
   return (
     <nav
       aria-label="منوی اصلی"
-      className={`fixed bottom-[calc(12px+env(safe-area-inset-bottom))] left-[88px] right-3 z-40 h-[64px] rounded-[22px] p-1.5 md:hidden ${t.bottomNav}`}
+      className={`fixed bottom-[calc(12px+env(safe-area-inset-bottom))] left-[88px] right-3 z-40 h-[72px] rounded-[24px] p-1.5 md:hidden ${t.bottomNav}`}
     >
       <div className="relative flex h-full items-stretch">
         {/* sliding indicator (RTL: first item is on the right) */}
@@ -436,22 +436,23 @@ function BottomNav({ active, onSelect, t }) {
                 onSelect(link.label);
                 setTapped(link.label + Date.now());
               }}
-              className={`relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center rounded-[16px] transition-colors duration-300 active:scale-95 ${
+              title={link.label}
+              className={`relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[18px] transition-colors duration-300 active:scale-95 ${
                 isActive ? t.bottomActive : t.bottomIdle
               }`}
             >
               <span
                 key={isActive ? tapped || "active" : "idle"}
-                className={`transition-transform duration-300 ${isActive ? "hm-pop -translate-y-[1px]" : "translate-y-[7px]"}`}
+                className={`grid h-7 w-10 place-items-center rounded-full transition-colors duration-300 ${isActive ? `hm-pop ${t.bottomPill}` : ""}`}
               >
                 <Icon name={link.icon} size={20} strokeWidth={isActive ? 2 : 1.6} />
               </span>
               <span
-                className={`max-w-full truncate px-0.5 text-[10px] font-semibold leading-4 transition-all duration-300 ${
-                  isActive ? "translate-y-0 opacity-100" : "translate-y-1.5 opacity-0"
+                className={`max-w-full truncate px-0.5 text-[9px] leading-4 sm:text-[10px] ${
+                  isActive ? "font-bold" : "font-medium opacity-85"
                 }`}
               >
-                {link.label}
+                {link.mobileLabel}
               </span>
             </a>
           );
