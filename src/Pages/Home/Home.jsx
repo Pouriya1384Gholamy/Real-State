@@ -13,6 +13,7 @@ import saadatabadImage from "../../assets/featured-saadatabad.jpg";
    - تصویر پس‌زمینه با تغییر تم عوض می‌شود (روز / شب)
    - پالت گرم کرم، قهوه‌ای و برنز
    - نسخه موبایل خلوت‌تر
+   - نوار ناوبری شناور موبایل با انیمیشن و دکمه منوی سریع در سمت چپش
    ============================================================ */
 
 const IMAGES = {
@@ -94,8 +95,9 @@ const THEMES = {
     segmentIdle: "text-[#796a5a] hover:text-[#39291f]",
     backdrop: "bg-[#211811]/45",
     bottomNav:
-      "bg-[#fbf8f2]/92 backdrop-blur-xl border-t border-[#76583f]/10 shadow-[0_-8px_24px_rgba(58,42,28,0.08)]",
-    bottomActive: "text-[#9a6945]",
+      "bg-[#fbf8f2]/85 backdrop-blur-xl backdrop-saturate-150 border border-white/80 shadow-[0_14px_34px_rgba(58,42,28,0.18)]",
+    bottomIndicator: "bg-[#39291f] shadow-[0_8px_18px_rgba(57,41,31,0.3)]",
+    bottomActive: "text-[#fffaf2]",
     bottomIdle: "text-[#796a5a]",
     bottomPill: "bg-[#a8734c]/10",
     radialDisc: "border-[#76583f]/10 bg-[#fbf8f2]/85 shadow-[0_24px_60px_rgba(58,42,28,0.18)]",
@@ -139,8 +141,9 @@ const THEMES = {
     segmentIdle: "text-white/60 hover:text-white",
     backdrop: "bg-[#100b07]/75",
     bottomNav:
-      "bg-[rgba(29,22,17,0.94)] backdrop-blur-xl border-t border-[#f1dcc2]/12 shadow-[0_-8px_24px_rgba(0,0,0,0.35)]",
-    bottomActive: "text-[#ddb17f]",
+      "bg-[rgba(29,22,17,0.82)] backdrop-blur-xl backdrop-saturate-150 border border-[#f1dcc2]/12 shadow-[0_16px_38px_rgba(0,0,0,0.45)]",
+    bottomIndicator: "bg-[#c29362] shadow-[0_8px_18px_rgba(194,147,98,0.3)]",
+    bottomActive: "text-[#21170f]",
     bottomIdle: "text-[#b6a48f]",
     bottomPill: "bg-[#c29362]/15",
     radialDisc: "border-[#f1dcc2]/10 bg-[rgba(31,24,19,0.82)] shadow-[0_24px_60px_rgba(0,0,0,0.5)]",
@@ -260,6 +263,20 @@ function useTheme() {
   return [theme, toggle];
 }
 
+function useIsMobile(breakpoint = 768) {
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < breakpoint
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [breakpoint]);
+  return isMobile;
+}
+
 /* ---------------- Theme toggle ---------------- */
 function ThemeToggle({ theme, onToggle, t }) {
   const isDark = theme === "dark";
@@ -281,10 +298,16 @@ function ThemeToggle({ theme, onToggle, t }) {
   );
 }
 
-/* ---------------- Radial (circular) menu — desktop & tablet ---------------- */
+/* ---------------- Radial (circular) menu ----------------
+   Mobile: docked to the left of the floating bottom nav.
+   Tablet & desktop: left edge, vertically centred.
+---------------------------------------------------------- */
 function RadialMenu({ active, onSelect, t }) {
   const [open, setOpen] = useState(false);
-  const radius = 92;
+  const isMobile = useIsMobile();
+  const radius = isMobile ? 88 : 92;
+  // When open, the whole circle slides so it stays fully on screen
+  const shift = isMobile ? { x: 100, y: -150 } : { x: 100, y: 0 };
 
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && setOpen(false);
@@ -293,15 +316,19 @@ function RadialMenu({ active, onSelect, t }) {
   }, []);
 
   return (
-    <div className="hidden md:block">
+    <>
       {open && (
-        <button aria-label="بستن منوی سریع" onClick={() => setOpen(false)} className="fixed inset-0 z-40 cursor-default" />
+        <button
+          aria-label="بستن منوی سریع"
+          onClick={() => setOpen(false)}
+          className={`hm-fade-in fixed inset-0 z-40 cursor-default backdrop-blur-[3px] md:bg-transparent md:backdrop-blur-none ${t.backdrop}`}
+        />
       )}
 
-      <div className="absolute left-6 top-1/2 z-50 -translate-y-1/2">
+      <div className="fixed bottom-[calc(12px+env(safe-area-inset-bottom))] left-3 z-50 md:absolute md:bottom-auto md:left-6 md:top-1/2 md:-translate-y-1/2">
         <div
-          className="relative h-[56px] w-[56px] transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)]"
-          style={{ transform: open ? "translate(100px, 0)" : "translate(0,0)" }}
+          className="relative h-[64px] w-[64px] transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] md:h-[56px] md:w-[56px]"
+          style={{ transform: open ? `translate(${shift.x}px, ${shift.y}px)` : "translate(0,0)" }}
         >
           <span
             aria-hidden="true"
@@ -362,7 +389,7 @@ function RadialMenu({ active, onSelect, t }) {
             aria-expanded={open}
             aria-controls="radial-items"
             onClick={() => setOpen((o) => !o)}
-            className={`relative z-10 grid h-[56px] w-[56px] place-items-center rounded-full border backdrop-blur-xl transition-all duration-300 hover:scale-105 ${t.radialTrigger}`}
+            className={`relative z-10 grid h-[64px] w-[64px] place-items-center rounded-[22px] border backdrop-blur-xl transition-all duration-300 active:scale-95 md:h-[56px] md:w-[56px] md:rounded-full md:hover:scale-105 ${t.radialTrigger}`}
           >
             <span className={`transition-transform duration-500 ${open ? "rotate-90" : "rotate-0"}`}>
               <Icon name={open ? "close" : "dots"} size={20} strokeWidth={1.9} />
@@ -370,39 +397,66 @@ function RadialMenu({ active, onSelect, t }) {
           </button>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
-/* ---------------- Mobile bottom navigation (simple tab bar) ---------------- */
+/* ---------------- Mobile bottom navigation ----------------
+   Floating rounded bar with side margins; the quick-menu button
+   sits on its left. A pill slides to the tapped item, whose icon
+   pops and whose label animates in.
+------------------------------------------------------------ */
 function BottomNav({ active, onSelect, t }) {
+  const index = Math.max(0, NAV_LINKS.findIndex((l) => l.label === active));
+  const [tapped, setTapped] = useState(null);
+  const width = 100 / NAV_LINKS.length;
+
   return (
     <nav
       aria-label="منوی اصلی"
-      className={`fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 md:hidden ${t.bottomNav}`}
+      className={`fixed bottom-[calc(12px+env(safe-area-inset-bottom))] left-[88px] right-3 z-40 h-[64px] rounded-[22px] p-1.5 md:hidden ${t.bottomNav}`}
     >
-      {NAV_LINKS.map((link) => {
-        const isActive = active === link.label;
-        return (
-          <a
-            key={link.label}
-            href="#"
-            aria-current={isActive ? "page" : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              onSelect(link.label);
-            }}
-            className={`flex min-w-0 flex-1 flex-col items-center gap-1 pb-2 pt-1 text-[10px] font-medium transition-colors ${
-              isActive ? t.bottomActive : t.bottomIdle
-            }`}
-          >
-            <span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${isActive ? t.bottomPill : ""}`}>
-              <Icon name={link.icon} size={19} strokeWidth={isActive ? 2 : 1.6} />
-            </span>
-            <span className="max-w-full truncate">{link.label}</span>
-          </a>
-        );
-      })}
+      <div className="relative flex h-full items-stretch">
+        {/* sliding indicator (RTL: first item is on the right) */}
+        <span
+          aria-hidden="true"
+          className={`absolute inset-y-0 rounded-[16px] transition-[right] duration-500 ease-[cubic-bezier(.34,1.4,.5,1)] ${t.bottomIndicator}`}
+          style={{ width: `${width}%`, right: `${index * width}%` }}
+        />
+        {NAV_LINKS.map((link, i) => {
+          const isActive = i === index;
+          return (
+            <a
+              key={link.label}
+              href="#"
+              aria-current={isActive ? "page" : undefined}
+              aria-label={link.label}
+              onClick={(e) => {
+                e.preventDefault();
+                onSelect(link.label);
+                setTapped(link.label + Date.now());
+              }}
+              className={`relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center rounded-[16px] transition-colors duration-300 active:scale-95 ${
+                isActive ? t.bottomActive : t.bottomIdle
+              }`}
+            >
+              <span
+                key={isActive ? tapped || "active" : "idle"}
+                className={`transition-transform duration-300 ${isActive ? "hm-pop -translate-y-[1px]" : "translate-y-[7px]"}`}
+              >
+                <Icon name={link.icon} size={20} strokeWidth={isActive ? 2 : 1.6} />
+              </span>
+              <span
+                className={`max-w-full truncate px-0.5 text-[10px] font-semibold leading-4 transition-all duration-300 ${
+                  isActive ? "translate-y-0 opacity-100" : "translate-y-1.5 opacity-0"
+                }`}
+              >
+                {link.label}
+              </span>
+            </a>
+          );
+        })}
+      </div>
     </nav>
   );
 }
@@ -542,7 +596,7 @@ export default function Home() {
   return (
     <div
       dir="rtl"
-      className={`relative isolate min-h-screen w-full overflow-x-hidden pb-[76px] font-['Vazirmatn',system-ui,sans-serif] antialiased transition-colors duration-500 md:pb-0 ${t.page}`}
+      className={`relative isolate min-h-screen w-full overflow-x-hidden pb-[96px] font-['Vazirmatn',system-ui,sans-serif] antialiased transition-colors duration-500 md:pb-0 ${t.page}`}
     >
       <style>{css}</style>
 
@@ -560,7 +614,7 @@ export default function Home() {
       <div aria-hidden="true" className={`fixed inset-0 -z-10 transition-opacity duration-700 ${t.overlay}`} />
 
       <div className="relative min-h-screen w-full">
-        <main className="relative z-10 flex min-h-[calc(100svh-76px)] w-full flex-col md:min-h-screen lg:h-screen">
+        <main className="relative z-10 flex min-h-[calc(100svh-96px)] w-full flex-col md:min-h-screen lg:h-screen">
           {/* ---------- Header ---------- */}
           <header className="flex items-center justify-between gap-3 px-4 pt-[max(14px,env(safe-area-inset-top))] md:grid md:grid-cols-[1fr_auto_1fr] md:px-6 md:pt-5">
             <a href="#" aria-label="خانه‌نگار، صفحه اصلی" className="flex items-center gap-2.5">
@@ -836,6 +890,9 @@ const css = `
 .hm-search-in{animation:hmSearchIn .2s cubic-bezier(.2,.8,.2,1) both;transform-origin:top left}
 .hm-dialog-in{animation:hmDialogIn .24s cubic-bezier(.2,.8,.2,1) both}
 @keyframes hmFade{from{opacity:0}to{opacity:1}}
+.hm-fade-in{animation:hmFade .25s ease both}
+@keyframes hmPop{0%{transform:translateY(4px) scale(.7)}55%{transform:translateY(-3px) scale(1.18)}100%{transform:translateY(-1px) scale(1)}}
+.hm-pop{animation:hmPop .45s cubic-bezier(.34,1.4,.5,1) both}
 
 @media (prefers-reduced-motion:reduce){
   *{animation:none !important;transition:none !important;}
