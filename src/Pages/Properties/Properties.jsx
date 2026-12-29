@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Polygon } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -11,12 +11,23 @@ import "leaflet/dist/leaflet.css";
      npm i leaflet react-leaflet@4          (برای React 18)
      npm i leaflet react-leaflet@5          (برای React 19)
 
-   - نقشه محدوده مشهد، طرقبه، شاندیز، گلبهار، چناران و اطراف
-   - کلیک روی هر ملک ← نقشه به محل آن می‌رود و کارتش باز می‌شود
-   - بخش «همه املاک ثبت‌شده روی نقشه» به صورت تمام‌صفحه
-   - فیلترها، مرتب‌سازی، ذخیره ملک، حالت روشن/تیره
-   - کاملاً رسپانسیو: موبایل با جابه‌جایی لیست/نقشه و فیلتر کشویی
+   - هدر هماهنگ با Home.jsx + نوار ناوبری پایین در موبایل
+   - نوار فیلتر کشویی در دسکتاپ، همه فیلترها داخل دکمه فیلتر در موبایل
+   - نقشه مشهد، طرقبه، شاندیز، گلبهار، چناران با خوشه‌بندی، انتخاب منطقه و محله،
+     «جستجو در این محدوده» و اسلایدر کارت‌ها روی نقشه در موبایل
+   - لیست ملک‌ها به صورت اسلایدر ۲×۲ در تبلت و دسکتاپ
+   - شمارش بازدید هر کاربر از هر ملک و پنل مشاوران (?panel=agent)
+   - فوتر کامل، حالت روشن/تیره
    ============================================================ */
+
+/* ---------------- اتصال به سرور ----------------
+   برای ارسال آمار بازدید به پنل املاک، آدرس API خود را اینجا بگذارید.
+   هر بار که کاربری جزئیات ملکی را باز کند، این داده‌ها POST می‌شود:
+   { propertyId, propertyTitle, visitorId, name, phone, count, at }
+   تا وقتی خالی است، آمار فقط در همین مرورگر (localStorage) نگه داشته می‌شود.
+------------------------------------------------- */
+const VIEWS_API_URL = "";
+const AGENT_PHONE = "05100000000";
 
 /* ---------------- داده‌ها ----------------
    این آرایه را با داده‌های ثبت‌شده املاک‌دار (API) جایگزین کنید.
@@ -98,6 +109,35 @@ const TILES = {
   satellite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr: "&copy; Esri" },
 };
 
+// محله‌ها برای انتخاب سریع روی نقشه (از روی داده‌ها ساخته می‌شود)
+const NEIGHBORHOODS = Object.values(
+  PROPERTIES.reduce((acc, p) => {
+    const k = `${p.city}|${p.district}`;
+    if (!acc[k]) acc[k] = { name: p.district, city: p.city, lat: 0, lng: 0, count: 0 };
+    acc[k].lat += p.lat; acc[k].lng += p.lng; acc[k].count += 1;
+    return acc;
+  }, {})
+).map((n) => ({ ...n, lat: n.lat / n.count, lng: n.lng / n.count }));
+
+const NAV_LINKS = [
+  { label: "خانه", icon: "home", href: "/" },
+  { label: "خرید ملک", icon: "search", deal: "sale" },
+  { label: "اجاره", icon: "building", deal: "rent" },
+  { label: "فروش ملک", icon: "layers", href: "#sell" },
+  { label: "تماس با ما", icon: "mail", href: "#contact" },
+];
+
+// نمونه آمار بازدید کاربران (برای نمایش پنل مشاور؛ با داده‌های سرور جایگزین شود)
+const SAMPLE_VIEWS = [
+  { visitorId: "v1", name: "علی محمدی", phone: "09151234567", propertyId: 1, count: 7, last: "۲ ساعت پیش" },
+  { visitorId: "v2", name: "سارا رضایی", phone: "09157654321", propertyId: 14, count: 5, last: "امروز" },
+  { visitorId: "v3", name: "مهدی کریمی", phone: "09359876543", propertyId: 1, count: 2, last: "دیروز" },
+  { visitorId: "v4", name: "نرگس احمدی", phone: "09123456789", propertyId: 4, count: 4, last: "امروز" },
+  { visitorId: "v5", name: "حسین یزدانی", phone: "09381112233", propertyId: 8, count: 3, last: "۳ روز پیش" },
+  { visitorId: "v2", name: "سارا رضایی", phone: "09157654321", propertyId: 5, count: 2, last: "دیروز" },
+  { visitorId: "v6", name: "مریم توکلی", phone: "09154445566", propertyId: 11, count: 6, last: "۵ ساعت پیش" },
+];
+
 /* ---------------- کمکی‌ها ---------------- */
 const fa = (n) => Number(n).toLocaleString("fa-IR");
 const money = (m) => (m >= 1000 ? `${fa(+(m / 1000).toFixed(1))} میلیارد` : `${fa(m)} میلیون`);
@@ -105,39 +145,68 @@ const mainPrice = (p) => (p.deal === "sale" ? p.price : p.deposit);
 const pinLabel = (p) => (p.deal === "sale" ? money(p.price) : `اجاره ${fa(p.rent)} م`);
 const typeLabel = (id) => TYPES.find((x) => x.id === id)?.label;
 const daysLabel = (d) => (d === 0 ? "امروز" : d === 1 ? "دیروز" : `${fa(d)} روز پیش`);
+const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+const readLS = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
+const priceSummary = (f) =>
+  f.min === "" && f.max === "" ? "هر قیمتی" : f.max === "" ? `از ${money(+f.min)}` : f.min === "" ? `تا ${money(+f.max)}` : `${money(+f.min)} تا ${money(+f.max)}`;
+
+function useMedia(query) {
+  const [match, setMatch] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return match;
+}
+
+// ارسال آمار بازدید به سرور املاک (در صورت تنظیم VIEWS_API_URL)
+function reportView(payload) {
+  if (!VIEWS_API_URL) return;
+  fetch(VIEWS_API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), keepalive: true }).catch(() => {});
+}
 
 /* ---------------- تم ----------------
-   پالت مینیمال: سفید گرم + مشکی ذغالی + یک رنگ تأکیدی شامپاینی
+   سفید گرم + مشکی ذغالی + شامپاینی
 -------------------------------------- */
 const THEMES = {
   light: {
-    page: "bg-[#F6F5F2] text-[#3A3A3C]",
+    page: "bg-white text-[#3A3A3C]",
     heading: "text-[#141416]",
     muted: "text-[#8B8B90]",
     accent: "text-[#9A7646]",
-    surface: "bg-white border border-black/[0.05] shadow-[0_1px_2px_rgba(20,20,22,0.04),0_8px_24px_rgba(20,20,22,0.04)]",
-    header: "bg-[#F6F5F2]/80 backdrop-blur-xl",
-    soft: "bg-[#F1EFEA]",
+    surface: "bg-white border border-black/[0.06] shadow-[0_1px_2px_rgba(20,20,22,0.04),0_10px_30px_-12px_rgba(20,20,22,0.10)]",
+    glass: "bg-white/75 backdrop-blur-xl backdrop-saturate-150 border border-black/[0.06] shadow-[0_8px_24px_-10px_rgba(20,20,22,0.14)]",
+    soft: "bg-[#F4F3EF]",
     softHover: "hover:bg-black/[0.04]",
     field: "border border-black/[0.08] bg-white text-[#141416] placeholder:text-[#A5A5AA] focus-within:border-black/25 focus:border-black/25",
     primary: "bg-[#141416] text-white hover:bg-[#2C2C30]",
     chip: "border border-black/[0.08] bg-white text-[#3A3A3C] hover:border-black/20",
     chipOn: "border border-[#141416] bg-[#141416] text-white",
     ghost: "text-[#3A3A3C] hover:bg-black/[0.04]",
+    navActive: "bg-[#141416] text-white shadow-[0_6px_16px_-6px_rgba(20,20,22,0.5)]",
+    navIdle: "text-[#5A5A5F] hover:text-[#141416] hover:bg-black/[0.04]",
     badge: "bg-[#9A7646]/10 text-[#86663B]",
-    overlay: "bg-white/95 backdrop-blur-xl border border-black/[0.05] shadow-[0_10px_30px_rgba(20,20,22,0.12)] text-[#141416]",
+    overlay: "bg-white/95 backdrop-blur-xl border border-black/[0.05] shadow-[0_10px_30px_-8px_rgba(20,20,22,0.22)] text-[#141416]",
     divider: "border-black/[0.06]",
+    divideX: "divide-black/[0.07]",
     backdrop: "bg-[#141416]/40 backdrop-blur-[2px]",
     ring: "ring-[1.5px] ring-[#141416]",
     logo: "bg-[#141416] text-white",
+    segOn: "bg-white shadow-[0_6px_20px_-6px_rgba(20,20,22,0.25)]",
+    bar: "bg-[#E9E8E4]",
+    barFill: "bg-[#141416]",
+    footer: "bg-[#FAFAF8] border-t border-black/[0.06]",
   },
   dark: {
     page: "bg-[#0E0E10] text-[#C9C9CD]",
     heading: "text-[#F7F6F3]",
     muted: "text-[#86868C]",
     accent: "text-[#D8BC8E]",
-    surface: "bg-[#161618] border border-white/[0.06] shadow-[0_8px_24px_rgba(0,0,0,0.35)]",
-    header: "bg-[#0E0E10]/80 backdrop-blur-xl",
+    surface: "bg-[#161618] border border-white/[0.06] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.6)]",
+    glass: "bg-[#161618]/75 backdrop-blur-xl backdrop-saturate-150 border border-white/[0.07] shadow-[0_8px_24px_-10px_rgba(0,0,0,0.6)]",
     soft: "bg-[#1E1E21]",
     softHover: "hover:bg-white/[0.06]",
     field: "border border-white/[0.08] bg-[#161618] text-[#F7F6F3] placeholder:text-[#6E6E74] focus-within:border-white/25 focus:border-white/25",
@@ -145,12 +214,19 @@ const THEMES = {
     chip: "border border-white/[0.08] bg-[#161618] text-[#C9C9CD] hover:border-white/20",
     chipOn: "border border-[#F4F1EA] bg-[#F4F1EA] text-[#141416]",
     ghost: "text-[#C9C9CD] hover:bg-white/[0.06]",
+    navActive: "bg-[#F4F1EA] text-[#141416]",
+    navIdle: "text-[#A1A1A6] hover:text-white hover:bg-white/[0.06]",
     badge: "bg-[#D8BC8E]/12 text-[#D8BC8E]",
     overlay: "bg-[#161618]/95 backdrop-blur-xl border border-white/[0.07] shadow-[0_10px_30px_rgba(0,0,0,0.5)] text-[#F7F6F3]",
     divider: "border-white/[0.07]",
+    divideX: "divide-white/[0.08]",
     backdrop: "bg-black/60 backdrop-blur-[2px]",
     ring: "ring-[1.5px] ring-[#D8BC8E]",
     logo: "bg-[#F4F1EA] text-[#141416]",
+    segOn: "bg-[#26262A] shadow-[0_6px_20px_-6px_rgba(0,0,0,0.6)]",
+    bar: "bg-white/10",
+    barFill: "bg-[#D8BC8E]",
+    footer: "bg-[#0B0B0D] border-t border-white/[0.06]",
   },
 };
 
@@ -162,7 +238,6 @@ const PATHS = {
   map: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14",
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm10 2-4.35-4.35",
   heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z",
-  bell: "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
   sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
   moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
   filter: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
@@ -180,9 +255,20 @@ const PATHS = {
   route: "M6 19a3 3 0 1 0 0-.01M18 5a3 3 0 1 0 0-.01M6 16V9a4 4 0 0 1 4-4h5M18 8v7a4 4 0 0 1-4 4H9",
   phone: "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z",
   chevron: "m6 9 6 6 6-6",
+  chevL: "m15 18-6-6 6-6",
+  chevR: "m9 18 6-6-6-6",
   arrow: "M19 12H5M11 18l-6-6 6-6",
   check: "M20 6 9 17l-5-5",
   sparkle: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  mail: "M3 5h18v14H3zM3 7l9 6 9-6",
+  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  flame: "M12 22c4 0 7-3 7-7 0-3-2-6-4-8 0 3-2 4-3 4 0-3-1-6-4-9 0 4-3 6-3 11 0 5 3 9 7 9z",
+  users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+  instagram: "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17.5 6.5h.01",
+  telegram: "M21 4 3 11l6 2 2 6 3-4 5 4zM9 13l12-9",
+  chat: "M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.5A9 9 0 1 1 21 12z",
+  target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
 };
 
 const Icon = ({ name, size = 18, strokeWidth = 1.6, className = "", fill = "none" }) => (
@@ -191,14 +277,21 @@ const Icon = ({ name, size = 18, strokeWidth = 1.6, className = "", fill = "none
   </svg>
 );
 
-/* ---------------- مارکر قیمت ---------------- */
-// در زوم‌های دور، مارکرها به نقطه کوچک تبدیل می‌شوند تا روی هم نیفتند
-const pinIcon = (p, { active, mode, compact }) =>
+/* ---------------- مارکرها ---------------- */
+const pinIcon = (p, { active, mode }) =>
   L.divIcon({
     className: "kn-pin-wrap",
     iconSize: [0, 0],
     iconAnchor: [0, 0],
-    html: `<div class="kn-pin ${compact && !active ? "is-dot" : ""} ${active ? "is-active" : ""} ${mode === "all" ? (p.deal === "sale" ? "is-sale" : "is-rent") : ""}"><span>${pinLabel(p)}</span></div>`,
+    html: `<div class="kn-pin ${active ? "is-active" : ""} ${mode === "all" ? (p.deal === "sale" ? "is-sale" : "is-rent") : ""}"><span>${pinLabel(p)}</span></div>`,
+  });
+
+const clusterIcon = (n, active) =>
+  L.divIcon({
+    className: "kn-pin-wrap",
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+    html: `<div class="kn-cluster ${active ? "is-active" : ""}" style="--s:${Math.min(56, 34 + n * 3)}px"><span>${fa(n)}</span></div>`,
   });
 
 /* ============================================================
@@ -207,67 +300,97 @@ const pinIcon = (p, { active, mode, compact }) =>
 export default function Listings() {
   const [theme, setTheme] = useState(() => (typeof window !== "undefined" && localStorage.getItem("khanehnegar-theme")) || "light");
   const t = THEMES[theme];
+  const isDark = theme === "dark";
+  const isLg = useMedia("(min-width: 1024px)");
+  const isSm = useMedia("(min-width: 640px)");
+
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [sort, setSort] = useState("new");
-  const [saved, setSaved] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("khanehnegar-saved") || "[]"); } catch { return []; }
-  });
+  const [saved, setSaved] = useState(() => readLS("khanehnegar-saved", []));
+  const [views, setViews] = useState(() => readLS("khanehnegar-views", {})); // { propertyId: count }
+  const [visitor, setVisitor] = useState(() => readLS("khanehnegar-visitor", null));
   const [selectedId, setSelectedId] = useState(null);
   const [hoverId, setHoverId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [view, setView] = useState("list"); // موبایل: list | map
-  const [showAll, setShowAll] = useState(false); // نمایش همه املاک روی نقشه
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("panel") === "agent");
+  const [regionOpen, setRegionOpen] = useState(false);
   const [map, setMap] = useState(null);
-  const [layer, setLayer] = useState("map"); // map | satellite
+  const [layer, setLayer] = useState("map");
   const [inBounds, setInBounds] = useState(false);
+  const [moved, setMoved] = useState(false);
   const [bounds, setBounds] = useState(null);
   const [zoom, setZoom] = useState(11);
 
-  useEffect(() => { localStorage.setItem("khanehnegar-theme", theme); }, [theme]);
+  useEffect(() => {
+    localStorage.setItem("khanehnegar-theme", theme);
+    document.documentElement.style.colorScheme = theme;
+  }, [theme]);
   useEffect(() => { localStorage.setItem("khanehnegar-saved", JSON.stringify(saved)); }, [saved]);
+  useEffect(() => { localStorage.setItem("khanehnegar-views", JSON.stringify(views)); }, [views]);
+  useEffect(() => { visitor && localStorage.setItem("khanehnegar-visitor", JSON.stringify(visitor)); }, [visitor]);
 
   // اندازه نقشه بعد از تغییر چیدمان
   useEffect(() => {
     if (!map) return;
-    const id = setTimeout(() => map.invalidateSize(), 260);
+    const id = setTimeout(() => {
+      map.invalidateSize();
+      // اگر نقشه هنگام بارگذاری پنهان بوده، حالا که دیده می‌شود کل محدوده را نشان بده
+      const size = map.getSize();
+      if (!fittedRef.current && size.x > 0 && size.y > 0) {
+        map.fitBounds(L.latLngBounds(PROPERTIES.map((p) => [p.lat, p.lng])), { padding: [50, 50] });
+        fittedRef.current = true;
+      }
+    }, 260);
     return () => clearTimeout(id);
-  }, [map, view, showAll]);
-
-  // نمایش اولیه: همه املاک داخل کادر نقشه
-  useEffect(() => {
-    if (map) map.fitBounds(L.latLngBounds(PROPERTIES.map((p) => [p.lat, p.lng])), { padding: [50, 50] });
-  }, [map]);
+  }, [map, view, showAll, isLg]);
+  const fittedRef = useRef(false);
 
   useEffect(() => {
     if (!map) return;
     const update = () => { setBounds(map.getBounds()); setZoom(map.getZoom()); };
+    const userMoved = () => setMoved(true);
     update();
     map.on("moveend", update);
-    return () => map.off("moveend", update);
+    map.on("dragend", userMoved);
+    const el = map.getContainer();
+    el.addEventListener("wheel", userMoved, { passive: true });
+    el.addEventListener("touchend", userMoved, { passive: true });
+    return () => {
+      map.off("moveend", update);
+      map.off("dragend", userMoved);
+      el.removeEventListener("wheel", userMoved);
+      el.removeEventListener("touchend", userMoved);
+    };
   }, [map]);
 
   // قفل اسکرول هنگام باز بودن لایه‌های تمام‌صفحه
   useEffect(() => {
-    const lock = showAll || filtersOpen || detail || view === "map";
+    const lock = showAll || sheetOpen || detail || agentOpen || profileOpen || (view === "map" && !isLg);
     document.body.style.overflow = lock ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
-  }, [showAll, filtersOpen, detail, view]);
+  }, [showAll, sheetOpen, detail, view, isLg, agentOpen, profileOpen]);
 
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       if (detail) setDetail(null);
-      else if (filtersOpen) setFiltersOpen(false);
+      else if (profileOpen) setProfileOpen(false);
+      else if (agentOpen) setAgentOpen(false);
+      else if (sheetOpen) setSheetOpen(false);
+      else if (regionOpen) setRegionOpen(false);
       else if (showAll) setShowAll(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [detail, filtersOpen, showAll]);
+  }, [detail, sheetOpen, showAll, agentOpen, profileOpen, regionOpen]);
 
   const filtered = useMemo(() => {
     const f = filters;
-    let list = PROPERTIES.filter((p) => {
+    const list = PROPERTIES.filter((p) => {
       if (f.deal !== "all" && p.deal !== f.deal) return false;
       if (f.types.length && !f.types.includes(p.type)) return false;
       if (f.city !== "همه محدوده" && p.city !== f.city) return false;
@@ -297,11 +420,12 @@ export default function Listings() {
     [filtered, inBounds, bounds]
   );
 
-  const markers = showAll ? PROPERTIES : filtered;
+  const markers = showAll ? PROPERTIES : listed;
   const selected = PROPERTIES.find((p) => p.id === selectedId) || null;
-  const moreFilterCount =
-    (filters.min !== "" || filters.max !== "") + (filters.rooms > 0) + (filters.areaMin !== "" || filters.areaMax !== "") + filters.features.length;
-  const activeFilterCount = moreFilterCount + (filters.deal !== "all") + filters.types.length + (filters.city !== "همه محدوده");
+  const moreCount = (filters.areaMin !== "" || filters.areaMax !== "") + filters.features.length;
+  const activeCount =
+    moreCount + (filters.deal !== "all") + filters.types.length + (filters.city !== "همه محدوده") +
+    (filters.min !== "" || filters.max !== "") + (filters.rooms > 0) + inBounds;
 
   const cityCounts = useMemo(() => {
     const c = {};
@@ -309,23 +433,53 @@ export default function Listings() {
     return c;
   }, []);
 
+  // خوشه‌بندی مارکرها بر اساس فاصله روی صفحه
+  const clusters = useMemo(() => {
+    const single = (p) => ({ key: `p${p.id}`, items: [p], lat: p.lat, lng: p.lng });
+    if (!map || zoom >= 15) return markers.map(single);
+    const cell = 84;
+    const groups = new Map();
+    const solo = [];
+    markers.forEach((p) => {
+      if (p.id === selectedId) return solo.push(single(p));
+      const pt = map.project([p.lat, p.lng], zoom);
+      const k = `${Math.floor(pt.x / cell)}:${Math.floor(pt.y / cell)}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(p);
+    });
+    return [
+      ...solo,
+      ...[...groups.values()].map((items) =>
+        items.length === 1
+          ? single(items[0])
+          : { key: `c${items.map((i) => i.id).join("-")}`, items, lat: items.reduce((s, i) => s + i.lat, 0) / items.length, lng: items.reduce((s, i) => s + i.lng, 0) / items.length }
+      ),
+    ];
+  }, [map, markers, zoom, selectedId]);
+
   /* ----- اکشن‌ها ----- */
-  const focusProperty = (p) => {
+  const setF = (patch) => setFilters((f) => ({ ...f, ...patch }));
+  const resetAll = () => { setFilters(EMPTY_FILTERS); setInBounds(false); };
+  const toggleSave = (id) => setSaved((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+
+  const focusProperty = (p, { switchView = true } = {}) => {
     setSelectedId(p.id);
-    setView("map");
-    const go = () => map && map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 15), { duration: 1.1 });
-    setTimeout(go, view === "map" ? 0 : 300);
+    if (switchView) setView("map");
+    const go = () => map && map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 15), { duration: 1 });
+    setTimeout(go, view === "map" || isLg ? 0 : 300);
   };
 
+  const flyTo = (center, z) => { setMoved(false); map && map.flyTo(center, z, { duration: 1.1 }); };
   const flyToCity = (name) => {
     const c = CITIES.find((x) => x.name === name);
-    setFilters((f) => ({ ...f, city: name }));
-    c && map && map.flyTo(c.center, c.zoom, { duration: 1.1 });
+    setF({ city: name });
+    c && flyTo(c.center, c.zoom);
   };
 
   const openShowAll = () => {
     setShowAll(true);
     setSelectedId(null);
+    setRegionOpen(false);
     setTimeout(() => {
       if (!map) return;
       map.invalidateSize();
@@ -338,137 +492,155 @@ export default function Listings() {
     navigator.geolocation.getCurrentPosition((pos) => map.flyTo([pos.coords.latitude, pos.coords.longitude], 15), () => {});
   };
 
-  const toggleSave = (id) => setSaved((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  const setF = (patch) => setFilters((f) => ({ ...f, ...patch }));
-  const toggleType = (id) => setF({ types: filters.types.includes(id) ? filters.types.filter((x) => x !== id) : [...filters.types, id] });
-  const resetAll = () => { setFilters(EMPTY_FILTERS); setInBounds(false); };
+  // شمارش بازدید: هر بار که جزئیات ملک باز شود
+  const openDetail = (p) => {
+    const count = (views[p.id] || 0) + 1;
+    setViews((v) => ({ ...v, [p.id]: count }));
+    setDetail(p);
+    reportView({
+      propertyId: p.id,
+      propertyTitle: p.title,
+      visitorId: visitor?.id || null,
+      name: visitor?.name || null,
+      phone: visitor?.phone || null,
+      count,
+      at: new Date().toISOString(),
+    });
+  };
+
+  const saveVisitor = (data) => {
+    const v = { id: visitor?.id || `v-${Date.now().toString(36)}`, ...data };
+    setVisitor(v);
+    // ارسال بازدیدهای قبلی این کاربر به همراه مشخصاتش
+    Object.entries(views).forEach(([id, count]) => {
+      const p = PROPERTIES.find((x) => x.id === Number(id));
+      p && reportView({ propertyId: p.id, propertyTitle: p.title, visitorId: v.id, name: v.name, phone: v.phone, count, at: new Date().toISOString() });
+    });
+  };
+
+  const onNav = (link) => {
+    if (link.deal) setF({ deal: link.deal });
+    if (link.href) window.location.href = link.href;
+  };
+  const activeNav = filters.deal === "rent" ? "اجاره" : "خرید ملک";
 
   /* ----- چیدمان کانتینر نقشه ----- */
   const mapWrap = showAll
     ? "fixed inset-0 z-[60]"
-    : `${view === "map" ? "fixed inset-x-0 top-16 bottom-0 z-30" : "hidden"} lg:sticky lg:inset-auto lg:z-auto lg:block lg:top-20 lg:h-[calc(100dvh-6rem)] lg:rounded-[24px]`;
-
-  const dealTabs = [{ id: "all", l: "همه" }, { id: "sale", l: "خرید" }, { id: "rent", l: "رهن و اجاره" }];
+    : `${view === "map" ? "fixed inset-x-0 top-16 bottom-0 z-30" : "hidden"} lg:sticky lg:inset-auto lg:z-auto lg:block lg:top-[84px] lg:h-[calc(100dvh-104px)] lg:rounded-[28px] lg:border ${t.divider}`;
+  const mobileMap = !isLg && (view === "map" || showAll);
+  const carouselItems = showAll ? PROPERTIES : listed;
 
   return (
-    <div dir="rtl" className={`min-h-screen w-full overflow-x-hidden font-['Vazirmatn',system-ui,sans-serif] antialiased transition-colors duration-500 ${t.page} ${theme === "dark" ? "kn-dark" : ""}`}>
+    <div dir="rtl" className={`relative isolate min-h-screen w-full overflow-x-clip font-['Vazirmatn',system-ui,sans-serif] antialiased transition-colors duration-500 ${t.page} ${isDark ? "kn-dark" : ""}`}>
       <style>{css}</style>
+      <div aria-hidden="true" className="kn-bg pointer-events-none absolute inset-x-0 top-0 -z-10 h-[760px]" />
 
-      {/* ---------------- هدر ---------------- */}
-      <header className={`sticky top-0 z-40 h-16 ${t.header}`}>
-        <div className="mx-auto flex h-full max-w-[1600px] items-center gap-4 px-4 lg:px-8">
-          <a href="/" className="flex shrink-0 items-center gap-2.5">
-            <span className={`grid h-9 w-9 place-items-center rounded-full ${t.logo}`}>
-              <Icon name="home" size={17} />
+      {/* ---------------- هدر (هماهنگ با صفحه اصلی) ---------------- */}
+      <header className={`sticky top-0 z-40 h-16 transition-colors ${isDark ? "bg-[#0E0E10]/70" : "bg-white/70"} backdrop-blur-xl`}>
+        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3 px-4 md:grid md:grid-cols-[1fr_auto_1fr] lg:px-8">
+          <a href="/" aria-label="خانه‌نگار، صفحه اصلی" className="flex items-center gap-2.5">
+            <span className={`grid h-10 w-10 place-items-center rounded-2xl shadow-md ${t.logo}`}>
+              <Icon name="building" size={19} />
             </span>
-            <span className={`text-[17px] font-extrabold tracking-tight ${t.heading}`}>خانه‌نگار</span>
+            <span className={`whitespace-nowrap text-base font-bold ${t.heading}`}>خانه‌نگار</span>
           </a>
 
-          <label className={`mx-auto hidden h-10 w-full max-w-md items-center gap-2.5 rounded-full px-4 transition md:flex ${t.field}`}>
-            <Icon name="search" size={16} className={t.muted} />
-            <input value={filters.q} onChange={(e) => setF({ q: e.target.value })} placeholder="جستجوی محله، خیابان یا عنوان ملک" className="w-full bg-transparent text-sm outline-none" />
-          </label>
+          <nav aria-label="منوی اصلی" className={`hidden gap-1 rounded-full p-1.5 md:flex ${t.glass}`}>
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.label}
+                href={link.href || "#"}
+                aria-current={activeNav === link.label ? "page" : undefined}
+                onClick={(e) => { if (link.deal) { e.preventDefault(); onNav(link); } }}
+                className={`rounded-full px-3.5 py-2 text-[13px] transition-colors duration-300 lg:px-5 ${activeNav === link.label ? t.navActive : t.navIdle}`}
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
 
-          <div className="mr-auto flex items-center gap-1 md:mr-0">
-            <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="تغییر تم" className={`grid h-10 w-10 place-items-center rounded-full transition ${t.ghost}`}>
-              <Icon name={theme === "dark" ? "sun" : "moon"} size={17} />
+          <div className="flex items-center justify-end gap-2">
+            <ThemeToggle isDark={isDark} onToggle={() => setTheme(isDark ? "light" : "dark")} t={t} />
+            <button aria-label="ملک‌های ذخیره‌شده" title="ذخیره‌شده‌ها" className={`relative grid h-10 w-10 place-items-center rounded-full transition hover:scale-105 ${t.glass}`}>
+              <Icon name="heart" size={17} fill={saved.length ? "currentColor" : "none"} />
+              {saved.length > 0 && <span className={`absolute -left-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[10px] font-bold ${t.primary}`}>{fa(saved.length)}</span>}
             </button>
-            <button aria-label="اعلان‌ها" className={`relative hidden h-10 w-10 place-items-center rounded-full transition sm:grid ${t.ghost}`}>
-              <Icon name="bell" size={17} />
-              <span className="absolute right-[11px] top-[10px] h-1.5 w-1.5 rounded-full bg-[#C8A574]" />
-            </button>
-            <button aria-label="ملک‌های ذخیره‌شده" className={`flex h-10 items-center gap-1.5 rounded-full px-3.5 transition ${t.chip}`}>
-              <Icon name="heart" size={15} fill={saved.length ? "currentColor" : "none"} />
-              <span className="text-sm font-medium">{fa(saved.length)}</span>
+            <button onClick={() => setProfileOpen(true)} aria-label="ورود و ثبت‌نام" title={visitor ? visitor.name : "ورود و ثبت‌نام"} className={`grid h-10 w-10 place-items-center rounded-full transition hover:scale-105 ${t.glass}`}>
+              {visitor ? <span className={`text-sm font-bold ${t.heading}`}>{visitor.name.trim()[0]}</span> : <Icon name="user" size={18} />}
             </button>
           </div>
         </div>
       </header>
 
-      {/* ---------------- نوار فیلتر بالا ---------------- */}
-      <div className="mx-auto max-w-[1600px] px-4 pt-2 lg:px-8">
-        <label className={`mb-3 flex h-11 items-center gap-2.5 rounded-full px-4 md:hidden ${t.field}`}>
-          <Icon name="search" size={16} className={t.muted} />
-          <input value={filters.q} onChange={(e) => setF({ q: e.target.value })} placeholder="محله، خیابان یا عنوان ملک" className="w-full bg-transparent text-sm outline-none" />
-        </label>
-
-        <div className="kn-scroll -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0">
-          <div className={`flex shrink-0 gap-0.5 rounded-full p-1 ${t.soft}`}>
-            {dealTabs.map((d) => (
-              <button key={d.id} onClick={() => setF({ deal: d.id })} className={`rounded-full px-4 py-1.5 text-[13px] font-medium transition ${filters.deal === d.id ? `${t.chipOn} shadow-sm` : `border border-transparent ${t.muted}`}`}>
+      {/* ---------------- عنوان و فیلترها ---------------- */}
+      <section className="mx-auto max-w-[1600px] px-4 pt-6 lg:px-8 lg:pt-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className={`flex items-center gap-2 text-xs font-medium ${t.accent}`}>
+              <span className="h-px w-6 bg-current" /> خراسان رضوی · مشهد و اطراف
+            </p>
+            <h1 className={`mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px] ${t.heading}`}>
+              خانه‌ای که دنبالش هستید، <span className={`block font-light sm:inline ${t.muted}`}>روی نقشه</span>
+            </h1>
+          </div>
+          <div className={`hidden rounded-full p-1 lg:flex ${t.soft}`}>
+            {[{ id: "all", l: "همه" }, { id: "sale", l: "خرید" }, { id: "rent", l: "رهن و اجاره" }].map((d) => (
+              <button key={d.id} onClick={() => setF({ deal: d.id })} className={`rounded-full px-5 py-2 text-[13px] font-medium transition ${filters.deal === d.id ? `${t.segOn} ${t.heading}` : t.muted}`}>
                 {d.l}
               </button>
             ))}
           </div>
-
-          <PillSelect t={t} value={filters.city} onChange={flyToCity} icon="pin">
-            {CITIES.map((c) => (
-              <option key={c.name} value={c.name}>{c.name}{c.name !== "همه محدوده" ? ` (${fa(cityCounts[c.name] || 0)})` : ""}</option>
-            ))}
-          </PillSelect>
-
-          <span className={`mx-1 h-6 shrink-0 border-r ${t.divider}`} />
-
-          {TYPES.map((x) => (
-            <button key={x.id} onClick={() => toggleType(x.id)} className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium transition ${filters.types.includes(x.id) ? t.chipOn : t.chip}`}>
-              <Icon name={x.icon} size={15} /> {x.label}
-            </button>
-          ))}
-
-          <span className={`mx-1 h-6 shrink-0 border-r ${t.divider}`} />
-
-          <button onClick={() => setFiltersOpen(true)} className={`flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition ${moreFilterCount ? t.chipOn : t.chip}`}>
-            <Icon name="filter" size={15} /> فیلترهای بیشتر
-            {moreFilterCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] ring-1 ring-current">{fa(moreFilterCount)}</span>}
-          </button>
-
-          {activeFilterCount > 0 && (
-            <button onClick={resetAll} className={`h-10 shrink-0 px-2 text-[13px] underline-offset-4 hover:underline ${t.muted}`}>پاک کردن</button>
-          )}
         </div>
-      </div>
+
+        {/* دسکتاپ: نوار فیلتر */}
+        {isLg ? (
+          <FilterBar t={t} filters={filters} setF={setF} flyToCity={flyToCity} cityCounts={cityCounts} moreCount={moreCount} onMore={() => setSheetOpen(true)} />
+        ) : (
+          /* موبایل و تبلت: جستجو + دکمه فیلتر */
+          <div className="mt-5 flex items-center gap-2">
+            <label className={`flex h-12 flex-1 items-center gap-2.5 rounded-full px-4 ${t.field} shadow-[0_8px_24px_-14px_rgba(20,20,22,0.25)]`}>
+              <Icon name="search" size={17} className={t.muted} />
+              <input value={filters.q} onChange={(e) => setF({ q: e.target.value })} placeholder="محله، خیابان یا عنوان ملک" className="w-full bg-transparent text-sm outline-none" />
+              {filters.q && <button onClick={() => setF({ q: "" })} aria-label="پاک کردن" className={t.muted}><Icon name="close" size={15} /></button>}
+            </label>
+            <button onClick={() => setSheetOpen(true)} aria-label="فیلترها" className={`relative grid h-12 w-12 shrink-0 place-items-center rounded-full ${t.primary}`}>
+              <Icon name="filter" size={18} />
+              {activeCount > 0 && <span className="absolute -left-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-[#B08A55] px-1 text-[10px] font-bold text-white">{fa(activeCount)}</span>}
+            </button>
+          </div>
+        )}
+
+        {/* فیلترهای فعال */}
+        {activeCount > 0 && (
+          <div className="kn-scroll -mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+            <ActiveChips t={t} filters={filters} setF={setF} inBounds={inBounds} clearBounds={() => setInBounds(false)} />
+            <button onClick={resetAll} className={`shrink-0 px-2 text-xs underline-offset-4 hover:underline ${t.muted}`}>پاک کردن همه</button>
+          </div>
+        )}
+      </section>
 
       {/* ---------------- بدنه ---------------- */}
-      <main className="mx-auto grid max-w-[1600px] gap-6 px-4 pb-28 pt-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] lg:px-8 lg:pb-10">
+      <main className="mx-auto grid max-w-[1600px] gap-6 px-4 pb-12 pt-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:px-8">
         {/* لیست */}
         <section className="min-w-0">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className={`text-[22px] font-extrabold tracking-tight sm:text-2xl ${t.heading}`}>
-                املاک {filters.city === "همه محدوده" ? "مشهد و اطراف" : filters.city}
-              </h1>
-              <p className={`mt-1 text-[13px] ${t.muted}`}>{fa(listed.length)} ملک{inBounds ? " در کادر نقشه" : " پیدا شد"}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setInBounds(!inBounds)}
-                className={`hidden h-9 items-center gap-2 rounded-full px-3 text-[13px] transition lg:flex ${t.ghost}`}
-                aria-pressed={inBounds}
-              >
-                <span className={`relative h-[18px] w-8 rounded-full transition ${inBounds ? (theme === "dark" ? "bg-[#F4F1EA]" : "bg-[#141416]") : theme === "dark" ? "bg-white/15" : "bg-black/15"}`}>
-                  <span className={`absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all ${theme === "dark" && inBounds ? "bg-[#141416]" : "bg-white"} ${inBounds ? "right-[16px]" : "right-[2px]"}`} />
-                </span>
-                داخل کادر نقشه
-              </button>
-              <PillSelect t={t} value={sort} onChange={setSort} small>
-                {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </PillSelect>
-            </div>
-          </div>
-
-          {/* بخش نمایش همه املاک روی نقشه */}
-          <ShowAllBanner t={t} theme={theme} count={PROPERTIES.length} cities={Object.keys(cityCounts).length} onOpen={openShowAll} />
+          <ShowAllBanner t={t} isDark={isDark} count={PROPERTIES.length} cities={Object.keys(cityCounts).length} onOpen={openShowAll} />
 
           {listed.length === 0 ? (
-            <div className={`mt-5 rounded-[24px] px-6 py-14 text-center ${t.surface}`}>
+            <div className={`mt-5 rounded-[28px] px-6 py-16 text-center ${t.surface}`}>
               <div className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${t.soft}`}><Icon name="search" size={22} /></div>
               <p className={`mt-4 font-bold ${t.heading}`}>ملکی با این شرایط پیدا نشد</p>
               <p className={`mt-1 text-sm ${t.muted}`}>فیلترها را کمتر کنید یا محدوده نقشه را تغییر دهید.</p>
               <button onClick={resetAll} className={`mt-6 rounded-full px-6 py-2.5 text-sm font-medium ${t.primary}`}>پاک کردن فیلترها</button>
             </div>
           ) : (
-            <div className="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-2">
-              {listed.map((p) => (
+            <ListingSlider
+              t={t}
+              items={listed}
+              paged={isSm}
+              sort={sort}
+              setSort={setSort}
+              renderCard={(p) => (
                 <PropertyCard
                   key={p.id}
                   p={p}
@@ -477,162 +649,202 @@ export default function Listings() {
                   saved={saved.includes(p.id)}
                   onSave={() => toggleSave(p.id)}
                   onMap={() => focusProperty(p)}
-                  onDetail={() => setDetail(p)}
+                  onDetail={() => openDetail(p)}
                   onHover={setHoverId}
                 />
-              ))}
-            </div>
+              )}
+            />
           )}
         </section>
 
         {/* نقشه */}
         <section className={`${mapWrap} overflow-hidden`}>
-          <div dir="ltr" className={`absolute inset-0 ${layer === "map" ? (theme === "dark" ? "kn-tiles-dark" : "kn-tiles-light") : ""}`}>
-            <MapContainer
-              ref={setMap}
-              center={[36.34, 59.45]}
-              zoom={11}
-              minZoom={9}
-              maxZoom={18}
-              maxBounds={MAX_BOUNDS}
-              maxBoundsViscosity={0.9}
-              zoomControl={false}
-              className="h-full w-full"
-            >
+          <div dir="ltr" className={`absolute inset-0 ${layer === "map" ? (isDark ? "kn-tiles-dark" : "kn-tiles-light") : ""}`}>
+            <MapContainer ref={setMap} center={[36.34, 59.45]} zoom={11} minZoom={9} maxZoom={18} maxBounds={MAX_BOUNDS} maxBoundsViscosity={0.9} zoomControl={false} className="h-full w-full">
               <TileLayer key={layer} url={TILES[layer].url} attribution={TILES[layer].attr} maxZoom={19} />
-              <Polygon positions={COVERAGE} pathOptions={{ color: theme === "dark" ? "#D8BC8E" : "#141416", weight: 1.2, dashArray: "4 7", fillColor: theme === "dark" ? "#D8BC8E" : "#9A7646", fillOpacity: 0.04 }} />
-              {markers.map((p) => (
-                <Marker
-                  key={p.id}
-                  position={[p.lat, p.lng]}
-                  icon={pinIcon(p, { active: selectedId === p.id || hoverId === p.id, mode: showAll ? "all" : "filtered", compact: zoom < 12 })}
-                  zIndexOffset={selectedId === p.id || hoverId === p.id ? 1000 : 0}
-                  eventHandlers={{ click: () => { setSelectedId(p.id); map && map.panTo([p.lat, p.lng]); } }}
-                />
-              ))}
+              <Polygon positions={COVERAGE} interactive={false} pathOptions={{ color: isDark ? "#D8BC8E" : "#141416", weight: 1.2, dashArray: "4 7", fillColor: isDark ? "#D8BC8E" : "#9A7646", fillOpacity: 0.04 }} />
+              {clusters.map((c) => {
+                if (c.items.length === 1) {
+                  const p = c.items[0];
+                  const on = selectedId === p.id || hoverId === p.id;
+                  return (
+                    <Marker
+                      key={c.key}
+                      position={[p.lat, p.lng]}
+                      icon={pinIcon(p, { active: on, mode: showAll ? "all" : "filtered" })}
+                      zIndexOffset={on ? 1000 : 0}
+                      eventHandlers={{ click: () => { setSelectedId(p.id); map && map.panTo([p.lat, p.lng]); } }}
+                    />
+                  );
+                }
+                const on = c.items.some((p) => p.id === hoverId);
+                return (
+                  <Marker
+                    key={c.key}
+                    position={[c.lat, c.lng]}
+                    icon={clusterIcon(c.items.length, on)}
+                    zIndexOffset={on ? 900 : 100}
+                    eventHandlers={{ click: () => map && map.flyToBounds(L.latLngBounds(c.items.map((p) => [p.lat, p.lng])), { padding: [90, 90], maxZoom: 16, duration: 0.9 }) }}
+                  />
+                );
+              })}
             </MapContainer>
           </div>
 
-          {/* کنترل‌های بالای نقشه */}
+          {/* نوار بالای نقشه */}
           <div className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex items-start justify-between gap-2 sm:inset-x-4 sm:top-4">
-            <div className="pointer-events-auto">
-              {showAll ? (
-                <div className={`rounded-2xl px-4 py-3 ${t.overlay}`}>
-                  <p className="text-[13px] font-bold">همه املاک ثبت‌شده · {fa(PROPERTIES.length)} ملک</p>
-                  <div className={`mt-2 flex items-center gap-4 text-xs ${t.muted}`}>
-                    <span className="flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${theme === "dark" ? "bg-[#F4F1EA]" : "bg-[#141416]"}`} />فروش {fa(PROPERTIES.filter((p) => p.deal === "sale").length)}</span>
-                    <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#B08A55]" />اجاره {fa(PROPERTIES.filter((p) => p.deal === "rent").length)}</span>
-                  </div>
-                </div>
-              ) : (
-                <button onClick={openShowAll} className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-medium ${t.overlay}`}>
-                  <Icon name="expand" size={14} /> نمایش همه املاک
-                </button>
+            <div className="pointer-events-auto relative">
+              <button onClick={() => setRegionOpen(!regionOpen)} aria-expanded={regionOpen} className={`flex h-11 items-center gap-2 rounded-full pl-3 pr-4 text-[13px] font-medium ${t.overlay}`}>
+                <Icon name="target" size={16} />
+                <span className="max-w-[140px] truncate">{filters.city === "همه محدوده" ? "مناطق و محله‌ها" : filters.city}</span>
+                <Icon name="chevron" size={14} className={`transition ${regionOpen ? "rotate-180" : ""}`} />
+              </button>
+              {regionOpen && (
+                <RegionPanel
+                  t={t}
+                  cityCounts={cityCounts}
+                  current={filters.city}
+                  onCity={(c) => { flyToCity(c.name); setRegionOpen(false); }}
+                  onHood={(n) => { setF({ city: n.city }); flyTo([n.lat, n.lng], 15); setRegionOpen(false); }}
+                />
               )}
             </div>
-            <div className="pointer-events-auto flex gap-2">
-              {showAll && (
-                <button onClick={() => setShowAll(false)} className={`flex items-center gap-1.5 rounded-full px-4 py-2.5 text-[13px] font-medium ${t.overlay}`}>
-                  <Icon name="close" size={15} /> بستن
-                </button>
-              )}
-              {!showAll && view === "map" && (
-                <button onClick={() => setView("list")} aria-label="بستن نقشه" className={`grid h-10 w-10 place-items-center rounded-full lg:hidden ${t.overlay}`}>
-                  <Icon name="close" size={17} />
-                </button>
+            <div className="pointer-events-auto flex items-start gap-2">
+              {showAll ? (
+                <>
+                  <div className={`hidden rounded-full px-4 py-3 text-xs sm:flex sm:items-center sm:gap-4 ${t.overlay}`}>
+                    <span className="font-bold">{fa(PROPERTIES.length)} ملک ثبت‌شده</span>
+                    <span className="flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${isDark ? "bg-[#F4F1EA]" : "bg-[#141416]"}`} />فروش</span>
+                    <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#B08A55]" />اجاره</span>
+                  </div>
+                  <button onClick={() => setShowAll(false)} className={`flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium ${t.overlay}`}>
+                    <Icon name="close" size={15} /> بستن
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button onClick={openShowAll} className={`hidden h-11 items-center gap-2 rounded-full px-4 text-[13px] font-medium sm:flex ${t.overlay}`}>
+                    <Icon name="expand" size={14} /> همه املاک
+                  </button>
+                  {view === "map" && (
+                    <button onClick={() => setView("list")} className={`flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium lg:hidden ${t.primary} shadow-lg`}>
+                      <Icon name="list" size={16} /> لیست
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
 
-          {/* شهرها در حالت تمام‌صفحه */}
-          {showAll && (
-            <div className="kn-scroll absolute inset-x-3 top-[5.5rem] z-[500] flex gap-1.5 overflow-x-auto sm:inset-x-4 sm:top-[5.75rem]">
-              {CITIES.map((c) => (
-                <button key={c.name} onClick={() => map && map.flyTo(c.center, c.zoom, { duration: 1.1 })} className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium ${t.overlay}`}>
-                  {c.name}{c.name !== "همه محدوده" && <span className={`mr-1 ${t.muted}`}>{fa(cityCounts[c.name] || 0)}</span>}
+          {/* شهرها */}
+          <div className="kn-scroll absolute inset-x-0 top-[64px] z-[400] flex gap-1.5 overflow-x-auto px-3 sm:top-[72px] sm:px-4">
+            {CITIES.map((c) => (
+              <button key={c.name} onClick={() => flyToCity(c.name)} className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${filters.city === c.name ? t.chipOn : t.overlay}`}>
+                {c.name}
+                {c.name !== "همه محدوده" && <span className="mr-1 opacity-60">{fa(cityCounts[c.name] || 0)}</span>}
+              </button>
+            ))}
+          </div>
+
+          {/* جستجو در این محدوده */}
+          {(moved || inBounds) && !showAll && (
+            <div className="pointer-events-none absolute inset-x-0 top-[108px] z-[450] flex justify-center sm:top-[118px]">
+              {inBounds && !moved ? (
+                <button onClick={() => setInBounds(false)} className={`kn-pop pointer-events-auto flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium ${t.overlay}`}>
+                  <Icon name="check" size={14} /> نمایش ملک‌های همین محدوده <Icon name="close" size={13} className={t.muted} />
                 </button>
-              ))}
+              ) : (
+                <button onClick={() => { setInBounds(true); setMoved(false); }} className={`kn-pop pointer-events-auto flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-medium shadow-lg ${t.primary}`}>
+                  <Icon name="search" size={14} /> جستجو در این محدوده
+                </button>
+              )}
             </div>
           )}
 
           {/* کنترل‌های کناری */}
-          <div className="absolute bottom-24 left-3 z-[500] flex flex-col gap-2 sm:bottom-5 sm:left-4">
+          <div className={`absolute left-3 z-[500] flex flex-col gap-2 sm:left-4 ${mobileMap ? "top-[160px]" : "bottom-5"} lg:bottom-5 lg:top-auto`}>
             <div className={`flex flex-col overflow-hidden rounded-full ${t.overlay}`}>
               <button onClick={() => map && map.zoomIn()} aria-label="بزرگ‌نمایی" className="grid h-10 w-10 place-items-center"><Icon name="plus" size={17} /></button>
               <span className={`mx-2.5 border-t ${t.divider}`} />
               <button onClick={() => map && map.zoomOut()} aria-label="کوچک‌نمایی" className="grid h-10 w-10 place-items-center"><Icon name="minus" size={17} /></button>
             </div>
-            <button onClick={locateMe} aria-label="موقعیت من" className={`grid h-10 w-10 place-items-center rounded-full ${t.overlay}`}><Icon name="locate" size={17} /></button>
-            <button onClick={() => setLayer(layer === "map" ? "satellite" : "map")} aria-label="تغییر لایه" className={`grid h-10 w-10 place-items-center rounded-full ${t.overlay} ${layer === "satellite" ? t.ring : ""}`}><Icon name="layers" size={17} /></button>
+            <button onClick={locateMe} aria-label="موقعیت من" title="موقعیت من" className={`grid h-10 w-10 place-items-center rounded-full ${t.overlay}`}><Icon name="locate" size={17} /></button>
+            <button onClick={() => setLayer(layer === "map" ? "satellite" : "map")} aria-label="تغییر لایه" title={layer === "map" ? "نمای ماهواره" : "نمای نقشه"} className={`grid h-10 w-10 place-items-center rounded-full ${t.overlay} ${layer === "satellite" ? t.ring : ""}`}><Icon name="layers" size={17} /></button>
           </div>
 
-          {/* کارت ملک انتخاب‌شده */}
-          {selected && (
-            <div className={`kn-pop absolute bottom-4 right-3 left-16 z-[500] overflow-hidden rounded-[20px] sm:left-auto sm:right-4 sm:w-[340px] ${t.overlay}`}>
-              <div className="flex gap-3 p-2.5">
-                <img src={selected.image} alt={selected.title} className="h-[92px] w-[92px] shrink-0 rounded-[14px] object-cover" />
-                <div className="flex min-w-0 flex-1 flex-col py-0.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <Price p={selected} t={t} small />
-                    <button onClick={() => setSelectedId(null)} aria-label="بستن" className={`-ml-1 -mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${t.muted} ${t.softHover}`}><Icon name="close" size={14} /></button>
-                  </div>
-                  <p className="mt-0.5 truncate text-[13px] font-medium">{selected.title}</p>
-                  <p className={`truncate text-[11px] ${t.muted}`}>{selected.address}</p>
-                  <div className="mt-auto flex gap-1.5 pt-2">
-                    <button onClick={() => setDetail(selected)} className={`rounded-full px-3.5 py-1.5 text-xs font-medium ${t.primary}`}>جزئیات</button>
-                    <a href={`https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lng}`} target="_blank" rel="noreferrer" className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium ${t.chip}`}>
-                      <Icon name="route" size={13} /> مسیریابی
-                    </a>
-                  </div>
-                </div>
-              </div>
+          {/* دسکتاپ: کارت ملک انتخاب‌شده */}
+          {selected && isLg && (
+            <div className={`kn-pop absolute bottom-5 right-4 z-[500] w-[350px] overflow-hidden rounded-[22px] ${t.overlay}`}>
+              <MiniCard p={selected} t={t} onDetail={() => openDetail(selected)} onClose={() => setSelectedId(null)} />
             </div>
+          )}
+
+          {/* موبایل: اسلایدر کارت‌ها روی نقشه */}
+          {mobileMap && carouselItems.length > 0 && (
+            <MapCarousel
+              t={t}
+              items={carouselItems}
+              selectedId={selectedId}
+              bottom={showAll ? "bottom-4" : "bottom-[92px]"}
+              onActive={(p) => { setSelectedId(p.id); map && map.panTo([p.lat, p.lng], { animate: true }); }}
+              onDetail={openDetail}
+            />
           )}
         </section>
       </main>
 
-      {/* دکمه جابه‌جایی لیست/نقشه در موبایل */}
-      {!showAll && (
+      {/* دکمه نمایش نقشه در موبایل */}
+      {!showAll && view === "list" && (
         <button
-          onClick={() => setView(view === "map" ? "list" : "map")}
-          className={`fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-5 py-3 text-[13px] font-medium shadow-[0_12px_30px_rgba(0,0,0,0.22)] transition-[bottom] lg:hidden ${t.primary} ${view === "map" && selected ? "bottom-40" : "bottom-6"}`}
+          onClick={() => setView("map")}
+          className={`fixed bottom-[92px] md:bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-5 py-3 text-[13px] font-medium shadow-[0_12px_30px_rgba(0,0,0,0.25)] lg:hidden ${t.primary}`}
         >
-          <Icon name={view === "map" ? "list" : "map"} size={16} />
-          {view === "map" ? "نمایش لیست" : "نمایش روی نقشه"}
+          <Icon name="map" size={16} /> نمایش روی نقشه
         </button>
       )}
 
-      {/* فیلترهای بیشتر (کشویی) */}
-      {filtersOpen && (
+      <Footer t={t} isDark={isDark} onCity={(name) => { flyToCity(name); window.scrollTo({ top: 0, behavior: "smooth" }); }} onAgent={() => setAgentOpen(true)} />
+
+      {/* موبایل: نوار ناوبری پایین (مثل صفحه اصلی) */}
+      {!showAll && <BottomNav t={t} active={activeNav} onSelect={onNav} />}
+
+      {/* فیلترها: شیت موبایل / کشوی دسکتاپ */}
+      {sheetOpen && (
         <div className="fixed inset-0 z-[70]">
-          <div className={`kn-fade absolute inset-0 ${t.backdrop}`} onClick={() => setFiltersOpen(false)} />
-          <div className={`kn-sheet absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-[28px] md:inset-y-3 md:left-3 md:right-auto md:max-h-none md:w-[400px] md:rounded-[28px] ${t.surface}`}>
-            <div className="flex items-center justify-between px-6 pb-2 pt-5">
-              <p className={`text-lg font-bold ${t.heading}`}>فیلترها</p>
-              <button onClick={() => setFiltersOpen(false)} aria-label="بستن" className={`grid h-9 w-9 place-items-center rounded-full ${t.ghost}`}><Icon name="close" size={17} /></button>
+          <div className={`kn-fade absolute inset-0 ${t.backdrop}`} onClick={() => setSheetOpen(false)} />
+          <div className={`kn-sheet absolute inset-x-0 bottom-0 flex max-h-[90dvh] flex-col rounded-t-[28px] md:inset-y-3 md:left-3 md:right-auto md:max-h-none md:w-[420px] md:rounded-[28px] ${t.surface}`}>
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-current opacity-15 md:hidden" />
+            <div className="flex items-center justify-between px-6 pb-1 pt-4">
+              <p className={`text-lg font-bold ${t.heading}`}>{isLg ? "فیلترهای بیشتر" : "فیلترها"}</p>
+              <button onClick={() => setSheetOpen(false)} aria-label="بستن" className={`grid h-9 w-9 place-items-center rounded-full ${t.ghost}`}><Icon name="close" size={17} /></button>
             </div>
             <div className="kn-scroll flex-1 overflow-y-auto px-6 pb-4">
-              <FilterPanel t={t} theme={theme} filters={filters} setF={setF} />
+              <FilterPanel t={t} filters={filters} setF={setF} full={!isLg} cityCounts={cityCounts} flyToCity={flyToCity} sort={sort} setSort={setSort} inBounds={inBounds} setInBounds={setInBounds} />
             </div>
             <div className={`flex items-center gap-3 border-t px-6 py-4 ${t.divider}`}>
               <button onClick={resetAll} className={`px-2 text-sm font-medium underline-offset-4 hover:underline ${t.heading}`}>پاک کردن</button>
-              <button onClick={() => setFiltersOpen(false)} className={`mr-auto rounded-full px-6 py-3 text-sm font-medium ${t.primary}`}>نمایش {fa(listed.length)} ملک</button>
+              <button onClick={() => setSheetOpen(false)} className={`mr-auto rounded-full px-7 py-3 text-sm font-medium ${t.primary}`}>نمایش {fa(listed.length)} ملک</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* جزئیات ملک */}
       {detail && (
         <DetailModal
           p={detail}
           t={t}
+          myViews={views[detail.id] || 0}
+          visitor={visitor}
+          onSaveVisitor={saveVisitor}
           saved={saved.includes(detail.id)}
           onSave={() => toggleSave(detail.id)}
           onClose={() => setDetail(null)}
           onMap={() => { const p = detail; setDetail(null); setShowAll(false); focusProperty(p); }}
         />
       )}
+
+      {profileOpen && <ProfileDialog t={t} visitor={visitor} onClose={() => setProfileOpen(false)} onSave={(d) => { saveVisitor(d); setProfileOpen(false); }} />}
+      {agentOpen && <AgentPanel t={t} visitor={visitor} views={views} onClose={() => setAgentOpen(false)} />}
     </div>
   );
 }
@@ -640,19 +852,350 @@ export default function Listings() {
 /* ============================================================
    اجزا
    ============================================================ */
-function PillSelect({ t, value, onChange, children, icon, small }) {
+function ThemeToggle({ isDark, onToggle, t }) {
   return (
-    <div className="relative shrink-0">
-      {icon && <Icon name={icon} size={15} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />}
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${small ? "h-9" : "h-10"} cursor-pointer appearance-none rounded-full pl-9 text-[13px] font-medium outline-none transition ${icon ? "pr-9" : "pr-4"} ${t.chip}`}
-      >
-        {children}
-      </select>
-      <Icon name="chevron" size={14} className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 ${t.muted}`} />
+    <button onClick={onToggle} aria-label={isDark ? "فعال‌سازی حالت روشن" : "فعال‌سازی حالت تیره"} className={`relative grid h-10 w-10 place-items-center overflow-hidden rounded-full transition hover:scale-105 ${t.glass}`}>
+      <span className={`absolute transition-all duration-500 ${isDark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0"}`}><Icon name="sun" size={18} /></span>
+      <span className={`absolute transition-all duration-500 ${isDark ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100"}`}><Icon name="moon" size={17} /></span>
+    </button>
+  );
+}
+
+/* نوار ناوبری شناور پایین در موبایل با نشانگر متحرک */
+function BottomNav({ t, active, onSelect }) {
+  const index = Math.max(0, NAV_LINKS.findIndex((l) => l.label === active));
+  const [tapped, setTapped] = useState(null);
+  const width = 100 / NAV_LINKS.length;
+  return (
+    <nav aria-label="منوی اصلی" className={`fixed bottom-[calc(12px+env(safe-area-inset-bottom))] inset-x-3 z-40 h-[64px] rounded-[22px] p-1.5 md:hidden ${t.glass}`}>
+      <div className="relative flex h-full items-stretch">
+        <span aria-hidden="true" className={`absolute inset-y-0 rounded-[16px] transition-[right] duration-500 ease-[cubic-bezier(.34,1.4,.5,1)] ${t.navActive}`} style={{ width: `${width}%`, right: `${index * width}%` }} />
+        {NAV_LINKS.map((link, i) => {
+          const on = i === index;
+          return (
+            <a
+              key={link.label}
+              href={link.href || "#"}
+              aria-current={on ? "page" : undefined}
+              aria-label={link.label}
+              onClick={(e) => { if (link.deal) e.preventDefault(); onSelect(link); setTapped(link.label + Date.now()); }}
+              className={`relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center rounded-[16px] transition-colors duration-300 active:scale-95 ${on ? "" : t.muted}`}
+            >
+              <span key={on ? tapped || "on" : "off"} className={`transition-transform duration-300 ${on ? "kn-bounce -translate-y-[1px]" : "translate-y-[7px]"}`}>
+                <Icon name={link.icon} size={20} strokeWidth={on ? 2 : 1.6} />
+              </span>
+              <span className={`max-w-full truncate px-0.5 text-[10px] font-semibold leading-4 transition-all duration-300 ${on ? "translate-y-0 opacity-100" : "translate-y-1.5 opacity-0"}`}>{link.label}</span>
+            </a>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+/* ---------- قطعات فیلتر (بیرون از رندر تا ورودی‌ها فوکوس را از دست ندهند) ---------- */
+function Block({ t, title, children, hint }) {
+  return (
+    <div className={`border-b py-5 last:border-0 ${t.divider}`}>
+      <div className="mb-3 flex items-baseline justify-between">
+        <p className={`text-sm font-bold ${t.heading}`}>{title}</p>
+        {hint && <span className={`text-[11px] ${t.muted}`}>{hint}</span>}
+      </div>
+      {children}
     </div>
+  );
+}
+
+function RangeFields({ t, a, b, onA, onB }) {
+  const field = `h-11 w-full rounded-xl px-3.5 text-sm outline-none transition ${t.field}`;
+  return (
+    <div className="flex items-center gap-2">
+      <input inputMode="numeric" value={a} onChange={(e) => onA(e.target.value.replace(/\D/g, ""))} placeholder="حداقل" className={field} />
+      <span className={t.muted}>–</span>
+      <input inputMode="numeric" value={b} onChange={(e) => onB(e.target.value.replace(/\D/g, ""))} placeholder="حداکثر" className={field} />
+    </div>
+  );
+}
+
+function PricePicker({ t, filters, setF }) {
+  return (
+    <>
+      <RangeFields t={t} a={filters.min} b={filters.max} onA={(v) => setF({ min: v })} onB={(v) => setF({ max: v })} />
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {[[0, 5000], [5000, 10000], [10000, 20000], [20000, ""]].map(([a, b]) => {
+          const on = filters.min === String(a || "") && filters.max === String(b);
+          return (
+            <button key={a} onClick={() => setF(on ? { min: "", max: "" } : { min: String(a || ""), max: String(b) })} className={`rounded-full px-3 py-1.5 text-xs transition ${on ? t.chipOn : t.chip}`}>
+              {b === "" ? `بالای ${money(a)}` : a === 0 ? `تا ${money(b)}` : `${money(a)} تا ${money(b)}`}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function RoomsPicker({ t, value, onChange }) {
+  return (
+    <div className={`grid grid-cols-6 gap-1 rounded-full p-1 ${t.soft}`}>
+      {[0, 1, 2, 3, 4, 5].map((n) => (
+        <button key={n} onClick={() => onChange(n)} className={`rounded-full py-2 text-[13px] transition ${value === n ? `${t.segOn} ${t.heading} font-bold` : t.muted}`}>
+          {n === 0 ? "همه" : `${fa(n)}${n === 5 ? "+" : ""}`}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TypeGrid({ t, filters, setF }) {
+  const toggle = (id) => setF({ types: filters.types.includes(id) ? filters.types.filter((x) => x !== id) : [...filters.types, id] });
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      {TYPES.map((x) => {
+        const on = filters.types.includes(x.id);
+        return (
+          <button key={x.id} onClick={() => toggle(x.id)} className={`flex flex-col items-center gap-2 rounded-2xl py-3.5 text-xs font-medium transition ${on ? t.chipOn : t.chip}`}>
+            <Icon name={x.icon} size={20} /> {x.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CityList({ t, current, cityCounts, onPick }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {CITIES.map((c) => (
+        <button key={c.name} onClick={() => onPick(c.name)} className={`flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition ${current === c.name ? t.chipOn : t.chip}`}>
+          {c.name}
+          {c.name !== "همه محدوده" && <span className="text-[11px] opacity-60">{fa(cityCounts[c.name] || 0)}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FeaturePicker({ t, filters, setF }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {FEATURES.map((x) => {
+        const on = filters.features.includes(x.id);
+        return (
+          <button key={x.id} onClick={() => setF({ features: on ? filters.features.filter((f) => f !== x.id) : [...filters.features, x.id] })} className={`flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition ${on ? t.chipOn : t.chip}`}>
+            {on && <Icon name="check" size={13} />} {x.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* نوار فیلتر دسکتاپ: هر بخش یک منوی کشویی کوچک دارد */
+function FilterBar({ t, filters, setF, flyToCity, cityCounts, moreCount, onMore }) {
+  const [open, setOpen] = useState(null);
+  const ref = useRef(null);
+  useEffect(() => {
+    const close = (e) => ref.current && !ref.current.contains(e.target) && setOpen(null);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  const typeValue = filters.types.length ? filters.types.map(typeLabel).join("، ") : "همه انواع";
+  const segs = [
+    { id: "city", label: "محدوده", value: filters.city, w: "w-[340px]" },
+    { id: "type", label: "نوع ملک", value: typeValue, w: "w-[360px]" },
+    { id: "price", label: filters.deal === "rent" ? "ودیعه" : "قیمت", value: priceSummary(filters), w: "w-[340px]" },
+    { id: "rooms", label: "خواب", value: filters.rooms ? `${fa(filters.rooms)}+ خواب` : "مهم نیست", w: "w-[320px]" },
+  ];
+  return (
+    <div ref={ref} className={`relative mt-6 flex h-[68px] items-center rounded-full p-1.5 ${t.surface}`}>
+      <label className={`flex h-full min-w-0 flex-[1.4] cursor-text flex-col justify-center rounded-full px-6 transition ${open === "q" ? t.segOn : t.softHover}`} onClick={() => setOpen("q")}>
+        <span className={`text-[11px] font-bold ${t.heading}`}>جستجو</span>
+        <input value={filters.q} onChange={(e) => setF({ q: e.target.value })} placeholder="محله، خیابان یا عنوان ملک" className="mt-0.5 w-full bg-transparent text-[13px] outline-none placeholder:opacity-60" />
+      </label>
+      {segs.map((s) => (
+        <div key={s.id} className="relative flex h-full min-w-0 flex-1 items-center">
+          <span className={`h-7 border-r ${t.divider} ${open === s.id ? "opacity-0" : ""}`} />
+          <button onClick={() => setOpen(open === s.id ? null : s.id)} aria-expanded={open === s.id} className={`flex h-full min-w-0 flex-1 flex-col justify-center rounded-full px-5 text-right transition ${open === s.id ? t.segOn : t.softHover}`}>
+            <span className={`text-[11px] font-bold ${t.heading}`}>{s.label}</span>
+            <span className={`mt-0.5 truncate text-[13px] ${t.muted}`}>{s.value}</span>
+          </button>
+          {open === s.id && (
+            <div className={`kn-pop absolute right-0 top-[calc(100%+14px)] z-50 rounded-[24px] p-5 ${s.w} ${t.overlay}`}>
+              {s.id === "city" && <CityList t={t} current={filters.city} cityCounts={cityCounts} onPick={(n) => { flyToCity(n); setOpen(null); }} />}
+              {s.id === "type" && <TypeGrid t={t} filters={filters} setF={setF} />}
+              {s.id === "price" && (<><p className={`mb-3 text-xs ${t.muted}`}>به میلیون تومان</p><PricePicker t={t} filters={filters} setF={setF} /></>)}
+              {s.id === "rooms" && <RoomsPicker t={t} value={filters.rooms} onChange={(n) => { setF({ rooms: n }); setOpen(null); }} />}
+            </div>
+          )}
+        </div>
+      ))}
+      <button onClick={() => { setOpen(null); onMore(); }} className={`relative mr-1 flex h-full shrink-0 items-center gap-2 rounded-full px-6 text-[13px] font-medium transition ${t.primary}`}>
+        <Icon name="filter" size={16} /> فیلترها
+        {moreCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#B08A55] px-1 text-[10px] font-bold text-white">{fa(moreCount)}</span>}
+      </button>
+    </div>
+  );
+}
+
+function ActiveChips({ t, filters, setF, inBounds, clearBounds }) {
+  const chips = [
+    filters.deal !== "all" && { l: filters.deal === "sale" ? "خرید" : "رهن و اجاره", x: () => setF({ deal: "all" }) },
+    filters.city !== "همه محدوده" && { l: filters.city, x: () => setF({ city: "همه محدوده" }) },
+    ...filters.types.map((id) => ({ l: typeLabel(id), x: () => setF({ types: filters.types.filter((y) => y !== id) }) })),
+    (filters.min !== "" || filters.max !== "") && { l: priceSummary(filters), x: () => setF({ min: "", max: "" }) },
+    filters.rooms > 0 && { l: `${fa(filters.rooms)}+ خواب`, x: () => setF({ rooms: 0 }) },
+    (filters.areaMin !== "" || filters.areaMax !== "") && { l: `متراژ ${filters.areaMin ? fa(filters.areaMin) : "۰"}–${filters.areaMax ? fa(filters.areaMax) : "∞"}`, x: () => setF({ areaMin: "", areaMax: "" }) },
+    ...filters.features.map((id) => ({ l: FEATURES.find((f) => f.id === id)?.label, x: () => setF({ features: filters.features.filter((y) => y !== id) }) })),
+    inBounds && { l: "محدوده نقشه", x: clearBounds },
+  ].filter(Boolean);
+  return chips.map((c, i) => (
+    <button key={i} onClick={c.x} className={`flex shrink-0 items-center gap-1.5 rounded-full py-1.5 pl-2.5 pr-3 text-xs ${t.badge}`}>
+      {c.l} <Icon name="close" size={12} />
+    </button>
+  ));
+}
+
+function FilterPanel({ t, filters, setF, full, cityCounts, flyToCity, sort, setSort, inBounds, setInBounds }) {
+  return (
+    <div>
+      {full && (
+        <>
+          <Block t={t} title="نوع معامله">
+            <div className={`grid grid-cols-3 gap-1 rounded-full p-1 ${t.soft}`}>
+              {[{ id: "all", l: "همه" }, { id: "sale", l: "خرید" }, { id: "rent", l: "رهن و اجاره" }].map((d) => (
+                <button key={d.id} onClick={() => setF({ deal: d.id })} className={`rounded-full py-2.5 text-[13px] transition ${filters.deal === d.id ? `${t.segOn} ${t.heading} font-bold` : t.muted}`}>{d.l}</button>
+              ))}
+            </div>
+          </Block>
+          <Block t={t} title="محدوده"><CityList t={t} current={filters.city} cityCounts={cityCounts} onPick={flyToCity} /></Block>
+          <Block t={t} title="نوع ملک"><TypeGrid t={t} filters={filters} setF={setF} /></Block>
+          <Block t={t} title={filters.deal === "rent" ? "ودیعه" : "قیمت"} hint="میلیون تومان"><PricePicker t={t} filters={filters} setF={setF} /></Block>
+          <Block t={t} title="تعداد خواب"><RoomsPicker t={t} value={filters.rooms} onChange={(n) => setF({ rooms: n })} /></Block>
+        </>
+      )}
+      <Block t={t} title="متراژ" hint="متر مربع">
+        <RangeFields t={t} a={filters.areaMin} b={filters.areaMax} onA={(v) => setF({ areaMin: v })} onB={(v) => setF({ areaMax: v })} />
+      </Block>
+      <Block t={t} title="امکانات"><FeaturePicker t={t} filters={filters} setF={setF} /></Block>
+      {full && (
+        <Block t={t} title="مرتب‌سازی">
+          <div className="flex flex-wrap gap-1.5">
+            {SORTS.map((s) => (
+              <button key={s.id} onClick={() => setSort(s.id)} className={`rounded-full px-3.5 py-2 text-[13px] transition ${sort === s.id ? t.chipOn : t.chip}`}>{s.label}</button>
+            ))}
+          </div>
+        </Block>
+      )}
+      <Block t={t} title="محدوده نقشه">
+        <button onClick={() => setInBounds(!inBounds)} aria-pressed={inBounds} className="flex w-full items-center justify-between gap-3 text-right text-[13px]">
+          <span className={t.muted}>فقط ملک‌هایی که داخل کادر فعلی نقشه هستند</span>
+          <Switch on={inBounds} t={t} />
+        </button>
+      </Block>
+    </div>
+  );
+}
+
+function Switch({ on }) {
+  return (
+    <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-[#141416] kn-dark-switch" : "bg-black/15 kn-dark-switch-off"}`}>
+      <span className={`absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow transition-all ${on ? "right-[23px]" : "right-[3px]"}`} />
+    </span>
+  );
+}
+
+function ShowAllBanner({ t, isDark, count, cities, onOpen }) {
+  return (
+    <button onClick={onOpen} className={`group relative flex w-full items-center gap-4 overflow-hidden rounded-[24px] p-3 text-right transition hover:-translate-y-0.5 ${t.surface}`}>
+      <span className="kn-mini-map relative grid h-16 w-20 shrink-0 place-items-center overflow-hidden rounded-[16px] sm:w-24" data-theme={isDark ? "dark" : "light"}>
+        <span className="kn-ping absolute h-3 w-3 rounded-full bg-[#B08A55]" style={{ top: "32%", right: "30%" }} />
+        <span className={`absolute h-2 w-2 rounded-full ${isDark ? "bg-[#F4F1EA]" : "bg-[#141416]"}`} style={{ top: "58%", right: "58%" }} />
+        <span className={`absolute h-2 w-2 rounded-full ${isDark ? "bg-[#F4F1EA]" : "bg-[#141416]"}`} style={{ top: "40%", right: "70%" }} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[15px] font-bold ${t.heading}`}>نقشه همه املاک ثبت‌شده</span>
+        <span className={`mt-1 block truncate text-xs ${t.muted}`}>{fa(count)} ملک در {fa(cities)} شهر · مشهد، طرقبه، شاندیز، گلبهار و چناران</span>
+      </span>
+      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition group-hover:-translate-x-1 ${t.primary}`}><Icon name="arrow" size={16} /></span>
+    </button>
+  );
+}
+
+/* لیست ملک‌ها: اسلایدر صفحه‌ای ۲×۲ (تبلت و دسکتاپ) و لیست عمودی (موبایل) */
+function ListingSlider({ t, items, paged, renderCard, sort, setSort }) {
+  const ref = useRef(null);
+  const [page, setPage] = useState(0);
+  const pages = useMemo(() => chunk(items, 4), [items]);
+  const key = items.map((p) => p.id).join(",");
+
+  useEffect(() => { setPage(0); ref.current?.scrollTo({ left: 0 }); }, [key]);
+
+  useEffect(() => {
+    if (!paged || !ref.current) return;
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.isIntersecting && setPage(Number(e.target.dataset.i))),
+      { root: ref.current, threshold: 0.6 }
+    );
+    [...ref.current.children].forEach((c) => io.observe(c));
+    return () => io.disconnect();
+  }, [paged, key]);
+
+  const go = (i) => {
+    const el = ref.current?.children[Math.max(0, Math.min(pages.length - 1, i))];
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+  };
+
+  const header = (
+    <div className="mb-4 mt-6 flex items-center justify-between gap-3">
+      <div>
+        <p className={`text-[15px] font-bold ${t.heading}`}>{fa(items.length)} ملک</p>
+        {paged && pages.length > 1 && <p className={`mt-0.5 text-xs ${t.muted}`}>صفحه {fa(page + 1)} از {fa(pages.length)}</p>}
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="relative hidden sm:block">
+          <select value={sort} onChange={(e) => setSort(e.target.value)} className={`h-10 cursor-pointer appearance-none rounded-full pl-9 pr-4 text-[13px] font-medium outline-none ${t.chip}`}>
+            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+          <Icon name="chevron" size={14} className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 ${t.muted}`} />
+        </div>
+        {paged && pages.length > 1 && (
+          <>
+            <button onClick={() => go(page - 1)} disabled={page === 0} aria-label="صفحه قبل" className={`grid h-10 w-10 place-items-center rounded-full transition disabled:opacity-30 ${t.chip}`}><Icon name="chevR" size={17} /></button>
+            <button onClick={() => go(page + 1)} disabled={page === pages.length - 1} aria-label="صفحه بعد" className={`grid h-10 w-10 place-items-center rounded-full transition disabled:opacity-30 ${t.primary}`}><Icon name="chevL" size={17} /></button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  if (!paged)
+    return (
+      <>
+        {header}
+        <div className="grid gap-5">{items.map(renderCard)}</div>
+      </>
+    );
+
+  return (
+    <>
+      {header}
+      <div ref={ref} className="kn-scroll -mx-1 flex snap-x snap-mandatory overflow-x-auto scroll-smooth">
+        {pages.map((group, i) => (
+          <div key={i} data-i={i} className="grid w-full shrink-0 snap-start grid-cols-2 content-start gap-4 px-1 pb-2">
+            {group.map(renderCard)}
+          </div>
+        ))}
+      </div>
+      {pages.length > 1 && (
+        <div className="mt-5 flex items-center justify-center gap-1.5">
+          {pages.map((_, i) => (
+            <button key={i} onClick={() => go(i)} aria-label={`صفحه ${fa(i + 1)}`} className={`h-1.5 rounded-full transition-all duration-300 ${i === page ? `w-6 ${t.barFill}` : `w-1.5 ${t.bar}`}`} />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -679,11 +1222,9 @@ function Specs({ p, t }) {
     { icon: "area", v: `${fa(p.area)} متر` },
   ].filter(Boolean);
   return (
-    <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${t.muted}`}>
+    <div className={`flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1 text-xs ${t.muted}`}>
       {items.map((s) => (
-        <span key={s.icon} className="flex items-center gap-1.5">
-          <Icon name={s.icon} size={14} /> {s.v}
-        </span>
+        <span key={s.icon} className="flex items-center gap-1.5"><Icon name={s.icon} size={14} /> {s.v}</span>
       ))}
     </div>
   );
@@ -700,26 +1241,24 @@ function PropertyCard({ p, t, active, saved, onSave, onMap, onDetail, onHover })
       onMouseEnter={() => onHover(p.id)}
       onMouseLeave={() => onHover(null)}
       aria-label={`${p.title} — نمایش روی نقشه`}
-      className={`group cursor-pointer overflow-hidden rounded-[22px] p-2 outline-none transition duration-300 hover:-translate-y-0.5 focus-visible:-translate-y-0.5 ${t.surface} ${active ? t.ring : ""}`}
+      className={`group cursor-pointer overflow-hidden rounded-[24px] p-2 outline-none transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_40px_-20px_rgba(20,20,22,0.3)] focus-visible:-translate-y-1 ${t.surface} ${active ? t.ring : ""}`}
     >
-      <div className="relative aspect-[4/3] overflow-hidden rounded-[16px]">
-        <img src={p.image} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" />
+      <div className="relative aspect-[16/11] overflow-hidden rounded-[18px]">
+        <img src={p.image} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.05]" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent opacity-0 transition group-hover:opacity-100" />
         <div className="absolute inset-x-2.5 top-2.5 flex items-start justify-between">
           <span className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-[#141416] backdrop-blur">{p.deal === "sale" ? "فروش" : "رهن و اجاره"}</span>
-          <button onClick={stop(onSave)} aria-label="ذخیره" className={`grid h-8 w-8 place-items-center rounded-full bg-white/90 backdrop-blur transition hover:scale-105 ${saved ? "text-[#B5523B]" : "text-[#141416]"}`}>
+          <button onClick={stop(onSave)} aria-label="ذخیره" className={`grid h-8 w-8 place-items-center rounded-full bg-white/90 backdrop-blur transition hover:scale-110 ${saved ? "text-[#B5523B]" : "text-[#141416]"}`}>
             <Icon name="heart" size={15} fill={saved ? "currentColor" : "none"} />
           </button>
         </div>
         {p.tag && (
-          <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-full bg-[#141416]/70 px-2.5 py-1 text-[11px] text-white backdrop-blur">
-            <Icon name="sparkle" size={11} />{p.tag}
-          </span>
+          <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-full bg-[#141416]/70 px-2.5 py-1 text-[11px] text-white backdrop-blur"><Icon name="sparkle" size={11} />{p.tag}</span>
         )}
-        <span className="absolute bottom-2.5 left-2.5 flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-[#141416] opacity-0 backdrop-blur transition group-hover:opacity-100">
+        <span className="absolute bottom-2.5 left-2.5 flex translate-y-1 items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#141416] opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
           <Icon name="pin" size={12} /> روی نقشه
         </span>
       </div>
-
       <div className="px-2 pb-2 pt-3">
         <div className="flex items-baseline justify-between gap-2">
           <Price p={p} t={t} />
@@ -729,100 +1268,121 @@ function PropertyCard({ p, t, active, saved, onSave, onMap, onDetail, onHover })
         <p className={`mt-0.5 truncate text-xs ${t.muted}`}>{typeLabel(p.type)} · {p.city}، {p.district}</p>
         <div className={`mt-3 flex items-center justify-between gap-2 border-t pt-3 ${t.divider}`}>
           <Specs p={p} t={t} />
-          <button onClick={stop(onDetail)} className={`flex shrink-0 items-center gap-1 text-xs font-medium ${t.heading} hover:opacity-70`}>
-            جزئیات <Icon name="arrow" size={13} />
-          </button>
+          <button onClick={stop(onDetail)} className={`flex shrink-0 items-center gap-1 text-xs font-bold ${t.heading} hover:opacity-70`}>جزئیات <Icon name="arrow" size={13} /></button>
         </div>
       </div>
     </article>
   );
 }
 
-function ShowAllBanner({ t, theme, count, cities, onOpen }) {
+function MiniCard({ p, t, onDetail, onClose }) {
   return (
-    <button
-      onClick={onOpen}
-      className={`group flex w-full items-center gap-4 rounded-[22px] p-3 text-right transition ${t.surface} hover:-translate-y-0.5`}
-    >
-      <span className="kn-mini-map relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-[14px] sm:h-16 sm:w-20" data-theme={theme}>
-        <Icon name="map" size={20} className={t.heading} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className={`block text-[15px] font-bold ${t.heading}`}>نقشه همه املاک ثبت‌شده</span>
-        <span className={`mt-0.5 block truncate text-xs ${t.muted}`}>{fa(count)} ملک در {fa(cities)} شهر · مشهد، طرقبه، شاندیز، گلبهار و چناران</span>
-      </span>
-      <span className={`hidden shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-[13px] font-medium sm:flex ${t.primary}`}>
-        مشاهده <Icon name="arrow" size={14} />
-      </span>
-      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full sm:hidden ${t.primary}`}><Icon name="arrow" size={15} /></span>
-    </button>
-  );
-}
-
-function FilterPanel({ t, theme, filters, setF }) {
-  const toggle = (key, id) => setF({ [key]: filters[key].includes(id) ? filters[key].filter((x) => x !== id) : [...filters[key], id] });
-  const Block = ({ title, children }) => (
-    <div className={`border-b py-5 last:border-0 ${t.divider}`}>
-      <p className={`mb-3 text-sm font-bold ${t.heading}`}>{title}</p>
-      {children}
-    </div>
-  );
-  const field = `h-11 w-full rounded-xl px-3.5 text-sm outline-none ${t.field}`;
-  return (
-    <div>
-      <Block title={`${filters.deal === "rent" ? "ودیعه" : "قیمت"} (میلیون تومان)`}>
-        <div className="flex items-center gap-2">
-          <input inputMode="numeric" value={filters.min} onChange={(e) => setF({ min: e.target.value.replace(/\D/g, "") })} placeholder="حداقل" className={field} />
-          <span className={t.muted}>–</span>
-          <input inputMode="numeric" value={filters.max} onChange={(e) => setF({ max: e.target.value.replace(/\D/g, "") })} placeholder="حداکثر" className={field} />
+    <div className="flex gap-3 p-2.5">
+      <img src={p.image} alt={p.title} className="h-[92px] w-[92px] shrink-0 rounded-[14px] object-cover" />
+      <div className="flex min-w-0 flex-1 flex-col py-0.5">
+        <div className="flex items-start justify-between gap-2">
+          <Price p={p} t={t} small />
+          {onClose && <button onClick={onClose} aria-label="بستن" className={`-ml-1 -mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${t.muted} ${t.softHover}`}><Icon name="close" size={14} /></button>}
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {[[0, 5000], [5000, 10000], [10000, 20000], [20000, ""]].map(([a, b]) => {
-            const on = filters.min === String(a || "") && filters.max === String(b);
-            return (
-              <button key={a} onClick={() => setF({ min: String(a || ""), max: String(b) })} className={`rounded-full px-3 py-1.5 text-xs transition ${on ? t.chipOn : t.chip}`}>
-                {b === "" ? `بالای ${money(a)}` : a === 0 ? `تا ${money(b)}` : `${money(a)} تا ${money(b)}`}
-              </button>
-            );
-          })}
+        <p className="mt-0.5 truncate text-[13px] font-medium">{p.title}</p>
+        <p className={`truncate text-[11px] ${t.muted}`}>{p.address}</p>
+        <div className="mt-auto flex gap-1.5 pt-2">
+          <button onClick={onDetail} className={`rounded-full px-3.5 py-1.5 text-xs font-medium ${t.primary}`}>جزئیات</button>
+          <a href={`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`} target="_blank" rel="noreferrer" className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium ${t.chip}`}><Icon name="route" size={13} /> مسیریابی</a>
         </div>
-      </Block>
-
-      <Block title="تعداد خواب">
-        <div className={`grid grid-cols-6 gap-1 rounded-full p-1 ${t.soft}`}>
-          {[0, 1, 2, 3, 4, 5].map((n) => (
-            <button key={n} onClick={() => setF({ rooms: n })} className={`rounded-full py-2 text-[13px] transition ${filters.rooms === n ? `${t.chipOn} shadow-sm` : `border border-transparent ${t.muted}`}`}>
-              {n === 0 ? "همه" : `${fa(n)}${n === 5 ? "+" : ""}`}
-            </button>
-          ))}
-        </div>
-      </Block>
-
-      <Block title="متراژ (متر مربع)">
-        <div className="flex items-center gap-2">
-          <input inputMode="numeric" value={filters.areaMin} onChange={(e) => setF({ areaMin: e.target.value.replace(/\D/g, "") })} placeholder="حداقل" className={field} />
-          <span className={t.muted}>–</span>
-          <input inputMode="numeric" value={filters.areaMax} onChange={(e) => setF({ areaMax: e.target.value.replace(/\D/g, "") })} placeholder="حداکثر" className={field} />
-        </div>
-      </Block>
-
-      <Block title="امکانات">
-        <div className="flex flex-wrap gap-2">
-          {FEATURES.map((x) => {
-            const on = filters.features.includes(x.id);
-            return (
-              <button key={x.id} onClick={() => toggle("features", x.id)} className={`flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition ${on ? t.chipOn : t.chip}`}>
-                {on && <Icon name="check" size={13} />} {x.label}
-              </button>
-            );
-          })}
-        </div>
-      </Block>
+      </div>
     </div>
   );
 }
 
-function DetailModal({ p, t, saved, onSave, onClose, onMap }) {
+/* موبایل: اسلایدر افقی کارت‌ها روی نقشه، هماهنگ با مارکرها */
+function MapCarousel({ t, items, selectedId, onActive, onDetail, bottom }) {
+  const ref = useRef(null);
+  const fromScroll = useRef(false);
+  const timer = useRef(null);
+  const lockUntil = useRef(0);
+  const onActiveRef = useRef(onActive);
+  onActiveRef.current = onActive;
+
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        const p = items.find((x) => x.id === Number(e.target.dataset.id));
+        if (!p || p.id === selectedId || Date.now() < lockUntil.current) return;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => { fromScroll.current = true; onActiveRef.current(p); }, 120);
+      }),
+      { root, threshold: 0.75 }
+    );
+    [...root.children].forEach((c) => io.observe(c));
+    return () => { io.disconnect(); clearTimeout(timer.current); };
+  }, [items, selectedId]);
+
+  // کلیک روی مارکر ← کارت همان ملک وسط می‌آید
+  useEffect(() => {
+    if (fromScroll.current) { fromScroll.current = false; return; }
+    lockUntil.current = Date.now() + 800;
+    const el = ref.current?.querySelector(`[data-id="${selectedId}"]`);
+    el && el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }, [selectedId]);
+
+  return (
+    <div ref={ref} className={`kn-scroll absolute inset-x-0 ${bottom} z-[500] flex snap-x snap-mandatory gap-3 overflow-x-auto px-[9vw] pb-1`}>
+      {items.map((p) => (
+        <div key={p.id} data-id={p.id} className={`w-[82vw] max-w-[380px] shrink-0 snap-center overflow-hidden rounded-[22px] transition ${t.overlay} ${selectedId === p.id ? t.ring : ""}`}>
+          <MiniCard p={p} t={t} onDetail={() => onDetail(p)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* انتخاب شهر و محله روی نقشه */
+function RegionPanel({ t, cityCounts, current, onCity, onHood }) {
+  const [q, setQ] = useState("");
+  const hoods = NEIGHBORHOODS.filter((n) => !q.trim() || n.name.includes(q.trim()) || n.city.includes(q.trim()));
+  const grouped = hoods.reduce((a, n) => ((a[n.city] = a[n.city] || []).push(n), a), {});
+  return (
+    <div className={`kn-pop absolute right-0 top-[calc(100%+8px)] z-[600] flex max-h-[min(440px,60dvh)] w-[min(320px,calc(100vw-24px))] flex-col overflow-hidden rounded-[24px] ${t.overlay}`}>
+      <div className="p-3 pb-2">
+        <label className={`flex h-10 items-center gap-2 rounded-full px-3.5 ${t.field}`}>
+          <Icon name="search" size={15} className={t.muted} />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجوی شهر یا محله…" className="w-full bg-transparent text-[13px] outline-none" />
+        </label>
+      </div>
+      <div className="kn-scroll overflow-y-auto px-3 pb-3">
+        {!q && (
+          <div className="mb-3 grid grid-cols-3 gap-1.5">
+            {CITIES.map((c) => (
+              <button key={c.name} onClick={() => onCity(c)} className={`rounded-2xl px-2 py-2.5 text-center text-xs font-medium transition ${current === c.name ? t.chipOn : t.chip}`}>
+                {c.name}
+                <span className="mt-0.5 block text-[10px] opacity-60">{c.name === "همه محدوده" ? "نمای کلی" : `${fa(cityCounts[c.name] || 0)} ملک`}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {Object.entries(grouped).map(([city, list]) => (
+          <div key={city} className="mb-2">
+            <p className={`px-2 pb-1 pt-2 text-[11px] font-bold ${t.muted}`}>محله‌های {city}</p>
+            {list.map((n) => (
+              <button key={n.name + n.city} onClick={() => onHood(n)} className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-right text-[13px] transition ${t.softHover}`}>
+                <span className="flex items-center gap-2"><Icon name="pin" size={14} className={t.muted} />{n.name}</span>
+                <span className={`text-[11px] ${t.muted}`}>{fa(n.count)} ملک</span>
+              </button>
+            ))}
+          </div>
+        ))}
+        {hoods.length === 0 && <p className={`py-6 text-center text-xs ${t.muted}`}>محله‌ای با این نام پیدا نشد</p>}
+      </div>
+    </div>
+  );
+}
+
+function DetailModal({ p, t, saved, onSave, onClose, onMap, myViews, visitor, onSaveVisitor }) {
+  const askLead = !visitor?.phone && myViews >= 2;
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6">
       <div className={`kn-fade absolute inset-0 ${t.backdrop}`} onClick={onClose} />
@@ -838,7 +1398,10 @@ function DetailModal({ p, t, saved, onSave, onClose, onMap }) {
         </div>
         <div className="space-y-6 p-6 sm:p-7">
           <div>
-            <p className={`text-xs ${t.muted}`}>{typeLabel(p.type)} · {p.deal === "sale" ? "فروش" : "رهن و اجاره"} · {daysLabel(p.days)}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className={`text-xs ${t.muted}`}>{typeLabel(p.type)} · {p.deal === "sale" ? "فروش" : "رهن و اجاره"} · {daysLabel(p.days)}</p>
+              {myViews > 1 && <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${t.badge}`}><Icon name="eye" size={12} /> {fa(myViews)} بار دیده‌اید</span>}
+            </div>
             <h2 className={`mt-1.5 text-xl font-extrabold tracking-tight sm:text-2xl ${t.heading}`}>{p.title}</h2>
             <p className={`mt-1.5 flex items-center gap-1 text-sm ${t.muted}`}><Icon name="pin" size={14} /> {p.address}</p>
           </div>
@@ -864,8 +1427,9 @@ function DetailModal({ p, t, saved, onSave, onClose, onMap }) {
               ))}
             </div>
           )}
+          {askLead && <LeadForm t={t} onSave={onSaveVisitor} />}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <a href="tel:05100000000" className={`flex flex-1 items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium ${t.primary}`}><Icon name="phone" size={15} /> تماس با مشاور</a>
+            <a href={`tel:${AGENT_PHONE}`} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium ${t.primary}`}><Icon name="phone" size={15} /> تماس با مشاور</a>
             <button onClick={onMap} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium ${t.chip}`}><Icon name="pin" size={15} /> نمایش روی نقشه</button>
           </div>
         </div>
@@ -874,32 +1438,288 @@ function DetailModal({ p, t, saved, onSave, onClose, onMap }) {
   );
 }
 
-/* ---------------- استایل‌های نقشه و انیمیشن ---------------- */
+const validPhone = (v) => /^09\d{9}$/.test(v.replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+const normPhone = (v) => v.replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\D/g, "");
+
+/* وقتی کاربر یک ملک را چند بار دیده، پیشنهاد تماس مشاور */
+function LeadForm({ t, onSave }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [done, setDone] = useState(false);
+  const ok = name.trim().length > 1 && validPhone(phone);
+  if (done) return <p className={`rounded-2xl px-4 py-3.5 text-sm ${t.badge}`}>ممنون! مشاور ما به‌زودی با شما تماس می‌گیرد.</p>;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (!ok) return; onSave({ name: name.trim(), phone: normPhone(phone) }); setDone(true); }} className={`rounded-[22px] p-4 ${t.soft}`}>
+      <p className={`flex items-center gap-2 text-sm font-bold ${t.heading}`}><Icon name="sparkle" size={15} className={t.accent} /> به نظر این ملک را پسندیده‌اید</p>
+      <p className={`mt-1 text-xs leading-6 ${t.muted}`}>نام و شماره‌تان را بگذارید تا مشاور برای بازدید با شما هماهنگ کند.</p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="نام و نام خانوادگی" className={`h-11 flex-1 rounded-full px-4 text-sm outline-none ${t.field}`} />
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" placeholder="09xx xxx xxxx" className={`h-11 flex-1 rounded-full px-4 text-right text-sm outline-none ${t.field}`} />
+        <button disabled={!ok} className={`h-11 shrink-0 rounded-full px-5 text-sm font-medium transition disabled:opacity-40 ${t.primary}`}>ثبت</button>
+      </div>
+    </form>
+  );
+}
+
+function ProfileDialog({ t, visitor, onClose, onSave }) {
+  const [name, setName] = useState(visitor?.name || "");
+  const [phone, setPhone] = useState(visitor?.phone || "");
+  const ok = name.trim().length > 1 && validPhone(phone);
+  return (
+    <div className="fixed inset-0 z-[85] grid place-items-center p-4">
+      <div className={`kn-fade absolute inset-0 ${t.backdrop}`} onClick={onClose} />
+      <form onSubmit={(e) => { e.preventDefault(); ok && onSave({ name: name.trim(), phone: normPhone(phone) }); }} className={`kn-pop relative w-full max-w-sm rounded-[28px] p-6 ${t.surface}`}>
+        <button type="button" onClick={onClose} aria-label="بستن" className={`absolute left-4 top-4 grid h-9 w-9 place-items-center rounded-full ${t.ghost}`}><Icon name="close" size={16} /></button>
+        <span className={`grid h-12 w-12 place-items-center rounded-2xl ${t.logo}`}><Icon name="user" size={20} /></span>
+        <p className={`mt-4 text-lg font-bold ${t.heading}`}>{visitor ? "حساب من" : "ورود سریع"}</p>
+        <p className={`mt-1 text-xs leading-6 ${t.muted}`}>با ثبت نام و شماره، مشاور ملک‌هایی را که دوست داشته‌اید می‌بیند و با شما تماس می‌گیرد.</p>
+        <label className={`mt-5 block text-xs font-medium ${t.heading}`}>نام و نام خانوادگی
+          <input value={name} onChange={(e) => setName(e.target.value)} className={`mt-1.5 h-11 w-full rounded-xl px-4 text-sm outline-none ${t.field}`} />
+        </label>
+        <label className={`mt-3 block text-xs font-medium ${t.heading}`}>شماره موبایل
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" placeholder="09xx xxx xxxx" className={`mt-1.5 h-11 w-full rounded-xl px-4 text-right text-sm outline-none ${t.field}`} />
+        </label>
+        {phone && !validPhone(phone) && <p className="mt-1.5 text-[11px] text-[#B5523B]">شماره را به شکل ۰۹۱۲۳۴۵۶۷۸۹ وارد کنید.</p>}
+        <button disabled={!ok} className={`mt-5 h-12 w-full rounded-full text-sm font-medium transition disabled:opacity-40 ${t.primary}`}>ذخیره</button>
+      </form>
+    </div>
+  );
+}
+
+/* ---------------- پنل مشاور: چه کسی چند بار هر ملک را دیده ----------------
+   آدرس: ?panel=agent  (در پروژه واقعی پشت ورود مشاور قرار بگیرد)
+   داده‌ها در اینجا از SAMPLE_VIEWS + بازدیدهای همین مرورگر ساخته می‌شود؛
+   در نسخه واقعی از سروری که VIEWS_API_URL به آن داده می‌فرستد خوانده شود.
+----------------------------------------------------------------------------- */
+function AgentPanel({ t, visitor, views, onClose }) {
+  const [tab, setTab] = useState("leads");
+  const rows = useMemo(() => {
+    const mine = Object.entries(views).map(([id, count]) => ({
+      visitorId: visitor?.id || "me",
+      name: visitor?.name || "بازدیدکننده ناشناس",
+      phone: visitor?.phone || "",
+      propertyId: Number(id),
+      count,
+      last: "همین حالا",
+    }));
+    return [...SAMPLE_VIEWS, ...mine]
+      .map((r) => ({ ...r, p: PROPERTIES.find((x) => x.id === r.propertyId) }))
+      .filter((r) => r.p)
+      .sort((a, b) => b.count - a.count);
+  }, [views, visitor]);
+
+  const total = rows.reduce((s, r) => s + r.count, 0);
+  const people = new Set(rows.map((r) => r.visitorId)).size;
+  const hot = rows.filter((r) => r.count >= 5).length;
+  const max = Math.max(...rows.map((r) => r.count), 1);
+  const byProperty = Object.values(
+    rows.reduce((a, r) => {
+      (a[r.propertyId] = a[r.propertyId] || { p: r.p, list: [], total: 0 }).list.push(r);
+      a[r.propertyId].total += r.count;
+      return a;
+    }, {})
+  ).sort((a, b) => b.total - a.total);
+
+  const Row = ({ r, showProperty }) => (
+    <div className="flex items-center gap-3 py-3">
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold ${r.count >= 5 ? "bg-[#B08A55] text-white" : t.soft}`}>{r.name.trim()[0]}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p className={`truncate text-sm font-bold ${t.heading}`}>{r.name}</p>
+          {r.count >= 5 && <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-[#B08A55]/15 px-2 py-0.5 text-[10px] font-bold text-[#9A7646]"><Icon name="flame" size={11} />علاقه‌مند جدی</span>}
+        </div>
+        <p className={`truncate text-[11px] ${t.muted}`}>{showProperty ? `${r.p.title} · ` : ""}آخرین بازدید {r.last}</p>
+        <div className={`mt-1.5 h-1 w-full overflow-hidden rounded-full ${t.bar}`}><div className={`h-full rounded-full ${t.barFill}`} style={{ width: `${(r.count / max) * 100}%` }} /></div>
+      </div>
+      <div className="shrink-0 text-center">
+        <p className={`text-lg font-extrabold leading-none ${t.heading}`}>{fa(r.count)}</p>
+        <p className={`text-[10px] ${t.muted}`}>بازدید</p>
+      </div>
+      {r.phone ? (
+        <a href={`tel:${r.phone}`} aria-label={`تماس با ${r.name}`} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${t.primary}`}><Icon name="phone" size={15} /></a>
+      ) : (
+        <span title="شماره ثبت نشده" className={`grid h-10 w-10 shrink-0 place-items-center rounded-full opacity-40 ${t.chip}`}><Icon name="phone" size={15} /></span>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-6">
+      <div className={`kn-fade absolute inset-0 ${t.backdrop}`} onClick={onClose} />
+      <div className={`kn-sheet relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px] ${t.surface}`}>
+        <div className="flex items-start justify-between gap-3 p-6 pb-4">
+          <div>
+            <p className={`text-xs font-medium ${t.accent}`}>پنل مشاوران خانه‌نگار</p>
+            <p className={`mt-1 text-xl font-extrabold ${t.heading}`}>چه کسی بیشتر علاقه دارد؟</p>
+            <p className={`mt-1 text-xs ${t.muted}`}>به مشتری‌هایی که یک ملک را بیشتر دیده‌اند زودتر زنگ بزنید.</p>
+          </div>
+          <button onClick={onClose} aria-label="بستن" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${t.ghost}`}><Icon name="close" size={17} /></button>
+        </div>
+        <div className="grid grid-cols-3 gap-2 px-6">
+          {[{ l: "کل بازدیدها", v: total, i: "eye" }, { l: "بازدیدکننده", v: people, i: "users" }, { l: "علاقه‌مند جدی", v: hot, i: "flame" }].map((s) => (
+            <div key={s.l} className={`rounded-2xl p-3.5 ${t.soft}`}>
+              <Icon name={s.i} size={16} className={t.accent} />
+              <p className={`mt-2 text-xl font-extrabold ${t.heading}`}>{fa(s.v)}</p>
+              <p className={`text-[11px] ${t.muted}`}>{s.l}</p>
+            </div>
+          ))}
+        </div>
+        <div className={`mx-6 mt-4 grid grid-cols-2 gap-1 rounded-full p-1 ${t.soft}`}>
+          {[{ id: "leads", l: "مشتری‌های داغ" }, { id: "props", l: "بر اساس ملک" }].map((x) => (
+            <button key={x.id} onClick={() => setTab(x.id)} className={`rounded-full py-2 text-[13px] transition ${tab === x.id ? `${t.segOn} ${t.heading} font-bold` : t.muted}`}>{x.l}</button>
+          ))}
+        </div>
+        <div className="kn-scroll flex-1 overflow-y-auto px-6 pb-6 pt-2">
+          {tab === "leads" ? (
+            <div className={`divide-y ${t.divideX}`}>{rows.map((r, i) => <Row key={i} r={r} showProperty />)}</div>
+          ) : (
+            byProperty.map((g) => (
+              <div key={g.p.id} className={`mt-3 rounded-[22px] border p-3 ${t.divider}`}>
+                <div className="flex items-center gap-3">
+                  <img src={g.p.image} alt="" className="h-12 w-12 rounded-xl object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <p className={`truncate text-sm font-bold ${t.heading}`}>{g.p.title}</p>
+                    <p className={`text-[11px] ${t.muted}`}>{fa(g.total)} بازدید از {fa(g.list.length)} نفر</p>
+                  </div>
+                </div>
+                <div className={`mt-1 divide-y ${t.divideX}`}>{g.list.map((r, i) => <Row key={i} r={r} />)}</div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- فوتر ---------------- */
+function Footer({ t, isDark, onCity, onAgent }) {
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+  const col = (title, items) => (
+    <div>
+      <p className={`text-sm font-bold ${t.heading}`}>{title}</p>
+      <ul className="mt-4 space-y-3">
+        {items.map((x) => (
+          <li key={x.l}>
+            {x.onClick ? (
+              <button onClick={x.onClick} className={`text-[13px] transition hover:translate-x-[-2px] ${t.muted} hover:opacity-100 ${isDark ? "hover:text-white" : "hover:text-[#141416]"}`}>{x.l}</button>
+            ) : (
+              <a href={x.href || "#"} className={`text-[13px] transition ${t.muted} ${isDark ? "hover:text-white" : "hover:text-[#141416]"}`}>{x.l}</a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  return (
+    <footer id="contact" className={`relative mt-24 pb-28 md:pb-0 ${t.footer}`}>
+      <div className="mx-auto max-w-[1600px] px-4 lg:px-8">
+        {/* فراخوان ثبت ملک */}
+        <div id="sell" className={`relative -translate-y-1/2 overflow-hidden rounded-[28px] px-6 py-7 sm:px-10 ${isDark ? "bg-[#F4F1EA] text-[#141416]" : "bg-[#141416] text-white"}`}>
+          <div aria-hidden="true" className="kn-cta-glow absolute inset-0" />
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xl font-extrabold sm:text-2xl">ملک‌تان را با خانه‌نگار بفروشید</p>
+              <p className="mt-1.5 text-sm opacity-70">ثبت رایگان آگهی، عکاسی حرفه‌ای و نمایش روی نقشه برای هزاران خریدار در مشهد.</p>
+            </div>
+            <a href="#sell" className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition hover:scale-[1.03] ${isDark ? "bg-[#141416] text-white" : "bg-white text-[#141416]"}`}>
+              ثبت رایگان ملک <Icon name="arrow" size={15} />
+            </a>
+          </div>
+        </div>
+
+        <div className="-mt-4 grid gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.3fr]">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span className={`grid h-10 w-10 place-items-center rounded-2xl ${t.logo}`}><Icon name="building" size={19} /></span>
+              <span className={`text-base font-bold ${t.heading}`}>خانه‌نگار</span>
+            </div>
+            <p className={`mt-4 max-w-xs text-[13px] leading-7 ${t.muted}`}>خرید، فروش و اجاره ملک در مشهد، طرقبه، شاندیز، گلبهار و چناران؛ با مشاوران محلی و نقشه دقیق هر ملک.</p>
+            <div className="mt-5 flex gap-2">
+              {[{ i: "instagram", l: "اینستاگرام" }, { i: "telegram", l: "تلگرام" }, { i: "chat", l: "واتساپ" }].map((s) => (
+                <a key={s.i} href="#" aria-label={s.l} className={`grid h-10 w-10 place-items-center rounded-full transition hover:-translate-y-0.5 ${t.chip}`}><Icon name={s.i} size={17} /></a>
+              ))}
+            </div>
+          </div>
+
+          {col("خدمات", [
+            { l: "خرید ملک", href: "#" },
+            { l: "رهن و اجاره", href: "#" },
+            { l: "ثبت آگهی فروش", href: "#sell" },
+            { l: "مشاوره و کارشناسی قیمت", href: "#" },
+            { l: "پنل مشاوران املاک", onClick: onAgent },
+          ])}
+
+          {col("مناطق پرطرفدار", CITIES.slice(1).map((c) => ({ l: `املاک ${c.name}`, onClick: () => onCity(c.name) })))}
+
+          <div>
+            <p className={`text-sm font-bold ${t.heading}`}>در تماس باشیم</p>
+            <ul className={`mt-4 space-y-3 text-[13px] ${t.muted}`}>
+              <li className="flex items-start gap-2"><Icon name="pin" size={15} className="mt-0.5 shrink-0" /> مشهد، بلوار سجاد، ساختمان خانه‌نگار</li>
+              <li><a href={`tel:${AGENT_PHONE}`} className="flex items-center gap-2"><Icon name="phone" size={15} /> <span dir="ltr">051-0000-0000</span></a></li>
+              <li><a href="mailto:info@khanehnegar.ir" className="flex items-center gap-2"><Icon name="mail" size={15} /> info@khanehnegar.ir</a></li>
+            </ul>
+            <form onSubmit={(e) => { e.preventDefault(); if (/\S+@\S+\.\S+/.test(email)) { setSent(true); setEmail(""); } }} className="mt-5">
+              <p className={`mb-2 text-xs ${t.muted}`}>{sent ? "عضو خبرنامه شدید ✓" : "ملک‌های تازه را زودتر از همه ببینید"}</p>
+              <div className={`flex items-center gap-1 rounded-full p-1 ${t.field}`}>
+                <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" dir="ltr" placeholder="email@example.com" className="min-w-0 flex-1 bg-transparent px-3 text-right text-[13px] outline-none" />
+                <button className={`h-9 shrink-0 rounded-full px-4 text-xs font-medium ${t.primary}`}>عضویت</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div className={`flex flex-col items-center justify-between gap-3 border-t py-6 text-xs sm:flex-row ${t.divider} ${t.muted}`}>
+          <p>© ۱۴۰۵ خانه‌نگار. تمامی حقوق محفوظ است.</p>
+          <div className="flex gap-5">
+            <a href="#" className="hover:underline">قوانین و مقررات</a>
+            <a href="#" className="hover:underline">حریم خصوصی</a>
+            <a href="#" className="hover:underline">سوالات متداول</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+/* ---------------- استایل‌ها ---------------- */
 const css = `
 .kn-scroll{scrollbar-width:none}
 .kn-scroll::-webkit-scrollbar{display:none}
+.kn-bg{background:
+  radial-gradient(55% 60% at 88% -8%, rgba(200,165,116,.18), transparent 70%),
+  radial-gradient(45% 50% at 5% -5%, rgba(20,20,22,.05), transparent 70%)}
+.kn-bg::after{content:"";position:absolute;inset:0;
+  background-image:radial-gradient(rgba(20,20,22,.08) 1px, transparent 1.3px);background-size:22px 22px;
+  -webkit-mask-image:radial-gradient(70% 90% at 70% 0%, #000 20%, transparent 75%);mask-image:radial-gradient(70% 90% at 70% 0%, #000 20%, transparent 75%)}
+.kn-dark .kn-bg{background:radial-gradient(55% 60% at 88% -8%, rgba(216,188,142,.10), transparent 70%)}
+.kn-dark .kn-bg::after{background-image:radial-gradient(rgba(255,255,255,.06) 1px, transparent 1.3px)}
+.kn-cta-glow{background:radial-gradient(40% 120% at 0% 50%, rgba(200,165,116,.35), transparent 70%),radial-gradient(30% 80% at 100% 0%, rgba(255,255,255,.08), transparent 70%)}
+.kn-dark .kn-cta-glow{background:radial-gradient(40% 120% at 0% 50%, rgba(176,138,85,.25), transparent 70%)}
+.kn-dark .kn-dark-switch{background:#D8BC8E}
+.kn-dark .kn-dark-switch-off{background:rgba(255,255,255,.15)}
 .leaflet-container{font-family:'Vazirmatn',system-ui,sans-serif;background:#ECEBE7}
 .kn-dark .leaflet-container{background:#18181A}
 .leaflet-control-attribution{font-size:10px;border-radius:8px 0 0 0;background:rgba(255,255,255,.7)!important}
 .kn-pin-wrap{background:none;border:0}
 .kn-pin{position:absolute;transform:translate(-50%,-100%);direction:rtl;white-space:nowrap;
-  background:#fff;color:#141416;font:700 12px/1 'Vazirmatn',system-ui,sans-serif;letter-spacing:-.01em;
-  padding:8px 11px;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 16px rgba(20,20,22,.16);
+  background:#fff;color:#141416;font:700 12px/1 'Vazirmatn',system-ui,sans-serif;
+  padding:8px 11px;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 16px rgba(20,20,22,.18);
   transition:transform .2s ease,background .2s ease,color .2s ease;cursor:pointer}
 .kn-pin::after{content:"";position:absolute;left:50%;bottom:-4px;width:8px;height:8px;background:inherit;transform:translateX(-50%) rotate(45deg);border-radius:1px}
 .kn-pin:hover{transform:translate(-50%,-100%) scale(1.06)}
-.kn-pin.is-active{background:#141416;color:#fff;transform:translate(-50%,-100%) scale(1.1)}
+.kn-pin.is-active{background:#141416;color:#fff;transform:translate(-50%,-100%) scale(1.12)}
 .kn-pin.is-sale{background:#141416;color:#fff}
 .kn-pin.is-rent{background:#B08A55;color:#fff}
 .kn-pin.is-sale.is-active,.kn-pin.is-rent.is-active{background:#fff;color:#141416;box-shadow:0 0 0 2px #141416,0 8px 20px rgba(0,0,0,.25)}
-.kn-pin.is-dot{padding:0;width:14px;height:14px;transform:translate(-50%,-50%);background:#141416;border:2.5px solid #fff}
-.kn-pin.is-dot span,.kn-pin.is-dot::after{display:none}
-.kn-pin.is-dot:hover{transform:translate(-50%,-50%) scale(1.25)}
-.kn-pin.is-dot.is-rent{background:#B08A55}
 .kn-dark .kn-pin.is-active{background:#D8BC8E;color:#141416}
 .kn-dark .kn-pin.is-sale{background:#F4F1EA;color:#141416}
-.kn-dark .kn-pin.is-dot{background:#F4F1EA;border-color:#18181A}
-.kn-dark .kn-pin.is-dot.is-rent{background:#B08A55}
+.kn-cluster{position:absolute;transform:translate(-50%,-50%);width:var(--s);height:var(--s);border-radius:999px;display:grid;place-items:center;
+  background:#141416;color:#fff;font:800 13px/1 'Vazirmatn',system-ui,sans-serif;cursor:pointer;
+  box-shadow:0 0 0 6px rgba(20,20,22,.12),0 8px 20px rgba(20,20,22,.25);transition:transform .2s ease}
+.kn-cluster:hover,.kn-cluster.is-active{transform:translate(-50%,-50%) scale(1.12)}
+.kn-dark .kn-cluster{background:#F4F1EA;color:#141416;box-shadow:0 0 0 6px rgba(244,241,234,.15),0 8px 20px rgba(0,0,0,.5)}
 .kn-tiles-light .leaflet-tile-pane{filter:grayscale(1) brightness(1.04) contrast(.88)}
 .kn-tiles-dark .leaflet-tile-pane{filter:grayscale(1) invert(1) brightness(.78) contrast(.9)}
 .kn-mini-map{background:
@@ -910,10 +1730,14 @@ const css = `
   linear-gradient(90deg,transparent 47%,rgba(255,255,255,.08) 47% 53%,transparent 53%),
   linear-gradient(0deg,transparent 60%,rgba(255,255,255,.08) 60% 66%,transparent 66%),
   linear-gradient(35deg,transparent 30%,rgba(255,255,255,.06) 30% 36%,transparent 36%),#1E1E21}
+@keyframes knPing{0%{box-shadow:0 0 0 0 rgba(176,138,85,.6)}100%{box-shadow:0 0 0 12px rgba(176,138,85,0)}}
+.kn-ping{animation:knPing 1.8s ease-out infinite}
 @keyframes knUp{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
 @keyframes knFade{from{opacity:0}to{opacity:1}}
+@keyframes knBounce{0%{transform:translateY(4px) scale(.7)}55%{transform:translateY(-3px) scale(1.18)}100%{transform:translateY(-1px) scale(1)}}
 .kn-sheet{animation:knUp .35s cubic-bezier(.2,.8,.2,1)}
-.kn-pop{animation:knUp .3s cubic-bezier(.2,.8,.2,1)}
+.kn-pop{animation:knUp .28s cubic-bezier(.2,.8,.2,1)}
 .kn-fade{animation:knFade .25s ease}
-@media (prefers-reduced-motion:reduce){.kn-sheet,.kn-pop,.kn-fade{animation:none}}
+.kn-bounce{animation:knBounce .45s cubic-bezier(.34,1.4,.5,1) both}
+@media (prefers-reduced-motion:reduce){.kn-sheet,.kn-pop,.kn-fade,.kn-bounce,.kn-ping{animation:none}}
 `;
