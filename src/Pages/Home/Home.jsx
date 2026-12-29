@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import heroDayImage from "../../assets/home-hero-day.jpg";
 import heroImage from "../../assets/home-hero.jpg";
 import visionImage from "../../assets/vision.jpg";
@@ -425,6 +426,42 @@ function BottomNav({ active, onSelect, t }) {
         />
         {NAV_LINKS.map((link, i) => {
           const isActive = i === index;
+          const isPropertiesLink = link.label === "آگهی‌های املاک";
+          const className = `relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[18px] transition-colors duration-300 active:scale-95 ${
+            isActive ? t.bottomActive : t.bottomIdle
+          }`;
+
+          if (isPropertiesLink) {
+            return (
+              <Link
+                key={link.label}
+                to="/properties"
+                aria-current={isActive ? "page" : undefined}
+                aria-label={link.label}
+                title={link.label}
+                onClick={() => {
+                  onSelect(link.label);
+                  setTapped(link.label + Date.now());
+                }}
+                className={className}
+              >
+                <span
+                  key={isActive ? tapped || "active" : "idle"}
+                  className={`grid h-7 w-10 place-items-center rounded-full transition-colors duration-300 ${isActive ? `hm-pop ${t.bottomPill}` : ""}`}
+                >
+                  <Icon name={link.icon} size={20} strokeWidth={isActive ? 2 : 1.6} />
+                </span>
+                <span
+                  className={`max-w-full truncate px-0.5 text-[9px] leading-4 sm:text-[10px] ${
+                    isActive ? "font-bold" : "font-medium opacity-85"
+                  }`}
+                >
+                  {link.mobileLabel}
+                </span>
+              </Link>
+            );
+          }
+
           return (
             <a
               key={link.label}
@@ -627,20 +664,34 @@ export default function Home() {
 
             <nav aria-label="منوی اصلی" className={`hidden gap-1 rounded-full p-1.5 md:flex ${t.glass}`}>
               {NAV_LINKS.map((link) => (
-                <a
-                  key={link.label}
-                  href="#"
-                  aria-current={activeNav === link.label ? "page" : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setActiveNav(link.label);
-                  }}
-                  className={`rounded-full px-3.5 py-2 text-[13px] transition-colors duration-300 lg:px-5 ${
-                    activeNav === link.label ? t.navActive : t.navIdle
-                  }`}
-                >
-                  {link.label}
-                </a>
+                link.label === "آگهی‌های املاک" ? (
+                  <Link
+                    key={link.label}
+                    to="/properties"
+                    aria-current={activeNav === link.label ? "page" : undefined}
+                    onClick={() => setActiveNav(link.label)}
+                    className={`rounded-full px-3.5 py-2 text-[13px] transition-colors duration-300 lg:px-5 ${
+                      activeNav === link.label ? t.navActive : t.navIdle
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                ) : (
+                  <a
+                    key={link.label}
+                    href="#"
+                    aria-current={activeNav === link.label ? "page" : undefined}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setActiveNav(link.label);
+                    }}
+                    className={`rounded-full px-3.5 py-2 text-[13px] transition-colors duration-300 lg:px-5 ${
+                      activeNav === link.label ? t.navActive : t.navIdle
+                    }`}
+                  >
+                    {link.label}
+                  </a>
+                )
               ))}
             </nav>
 
@@ -732,12 +783,12 @@ export default function Home() {
                   خرید، فروش یا اجاره‌ی ملک با اطلاعات شفاف و همراهی مشاوران ما.
                 </p>
                 <div className="flex flex-wrap items-center gap-4 sm:gap-5">
-                  <a
-                    href="#"
+                  <Link
+                    to="/properties"
                     className={`inline-flex items-center gap-3 rounded-full px-6 py-3.5 text-[13px] font-medium transition-all duration-300 hover:-translate-y-0.5 ${t.primaryBtn}`}
                   >
                     جستجوی ملک <Icon name="arrowLeft" size={15} />
-                  </a>
+                  </Link>
                   <button className={`group inline-flex items-center gap-3 text-[13px] font-medium ${t.ghostText}`}>
                     <span className={`grid h-10 w-10 place-items-center rounded-full border-[1.5px] transition-colors duration-300 ${t.ghostRing}`}>
                       <Icon name="message" size={18} />
