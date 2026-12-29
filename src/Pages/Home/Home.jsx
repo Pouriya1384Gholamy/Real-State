@@ -27,10 +27,10 @@ const IMAGES = {
 
 const NAV_LINKS = [
   { label: "خانه", mobileLabel: "خانه", icon: "home" },
-  { label: "خرید ملک", mobileLabel: "خرید", icon: "search" },
-  { label: "اجاره", mobileLabel: "اجاره", icon: "building" },
-  { label: "فروش ملک", mobileLabel: "فروش", icon: "layers" },
-  { label: "تماس با ما", mobileLabel: "تماس", icon: "mail" },
+  { label: "آگهی‌های املاک", mobileLabel: "املاک", icon: "building-2" },
+  { label: "مشاوران ما", mobileLabel: "مشاوران", icon: "users" },
+  { label: "مجله املاک", mobileLabel: "مجله", icon: "newspaper" },
+  { label: "تماس با ما", mobileLabel: "تماس", icon: "phone" },
 ];
 
 const RADIAL_ITEMS = [
