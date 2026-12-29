@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Marker, Polygon } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Polygon, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import apartmentImage from "../../assets/featured-apartment.jpg";
+import saadatabadImage from "../../assets/featured-saadatabad.jpg";
+import houseImage from "../../assets/home-hero.jpg";
+import houseDayImage from "../../assets/home-hero-day.jpg";
+import landscapeImage from "../../assets/vision.jpg";
 
 /* ============================================================
    Listings.jsx — خانه‌نگار | جستجوی املاک روی نقشه مشهد
@@ -33,7 +38,29 @@ const AGENT_PHONE = "05100000000";
    این آرایه را با داده‌های ثبت‌شده املاک‌دار (API) جایگزین کنید.
    قیمت‌ها به «میلیون تومان» هستند.
 ------------------------------------------- */
-const IMG = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=70`;
+const PROPERTY_IMAGES = {
+  "photo-1613490493576-7fde63acd811": houseDayImage,
+  "photo-1545324418-cc1a3fa10c00": apartmentImage,
+  "photo-1502672260266-1c1ef2d93688": saadatabadImage,
+  "photo-1600596542815-ffad4c1539a9": houseImage,
+  "photo-1600607687939-ce8a6c25118c": apartmentImage,
+  "photo-1441986300917-64674bd600d8": saadatabadImage,
+  "photo-1564013799919-ab600027ffc6": houseDayImage,
+  "photo-1512917774080-9991f1c4c750": saadatabadImage,
+  "photo-1500382017468-9049fed747ef": landscapeImage,
+  "photo-1560448204-e02f11c3d0e2": apartmentImage,
+  "photo-1580587771525-78b9dba3b914": houseImage,
+  "photo-1497366216548-37526070297c": saadatabadImage,
+  "photo-1493809842364-78817add7ffb": apartmentImage,
+  "photo-1600585154340-be6161a56a0c": houseDayImage,
+  "photo-1568605114967-8130f3a36994": houseImage,
+  "photo-1522708323590-d24dbb6b0267": apartmentImage,
+  "photo-1570129477492-45c003edd2be": houseDayImage,
+  "photo-1628624747186-a941c476b7ef": landscapeImage,
+  "photo-1484154218962-a197022b5858": saadatabadImage,
+  "photo-1554995207-c18c203602cb": apartmentImage,
+};
+const IMG = (id) => PROPERTY_IMAGES[id] || apartmentImage;
 
 const PROPERTIES = [
   { id: 1, title: "ویلای مدرن با استخر", deal: "sale", type: "villa", city: "شاندیز", district: "ویلاشهر", address: "شاندیز، بلوار ویلاشهر، ویلاشهر ۱۲", lat: 36.3962, lng: 59.2987, price: 38000, area: 450, land: 900, rooms: 4, baths: 3, year: 1401, features: ["parking", "pool", "storage"], image: IMG("photo-1613490493576-7fde63acd811"), days: 1, tag: "ویژه" },
@@ -162,6 +189,15 @@ function useMedia(query) {
   return match;
 }
 
+function MapInstance({ onReady }) {
+  const map = useMap();
+  useEffect(() => {
+    onReady(map);
+    return () => onReady(null);
+  }, [map, onReady]);
+  return null;
+}
+
 // ارسال آمار بازدید به سرور املاک (در صورت تنظیم VIEWS_API_URL)
 function reportView(payload) {
   if (!VIEWS_API_URL) return;
@@ -173,60 +209,62 @@ function reportView(payload) {
 -------------------------------------- */
 const THEMES = {
   light: {
-    page: "bg-white text-[#3A3A3C]",
-    heading: "text-[#141416]",
-    muted: "text-[#8B8B90]",
-    accent: "text-[#9A7646]",
-    surface: "bg-white border border-black/[0.06] shadow-[0_1px_2px_rgba(20,20,22,0.04),0_10px_30px_-12px_rgba(20,20,22,0.10)]",
-    glass: "bg-white/75 backdrop-blur-xl backdrop-saturate-150 border border-black/[0.06] shadow-[0_8px_24px_-10px_rgba(20,20,22,0.14)]",
-    soft: "bg-[#F4F3EF]",
-    softHover: "hover:bg-black/[0.04]",
-    field: "border border-black/[0.08] bg-white text-[#141416] placeholder:text-[#A5A5AA] focus-within:border-black/25 focus:border-black/25",
-    primary: "bg-[#141416] text-white hover:bg-[#2C2C30]",
-    chip: "border border-black/[0.08] bg-white text-[#3A3A3C] hover:border-black/20",
-    chipOn: "border border-[#141416] bg-[#141416] text-white",
-    ghost: "text-[#3A3A3C] hover:bg-black/[0.04]",
-    navActive: "bg-[#141416] text-white shadow-[0_6px_16px_-6px_rgba(20,20,22,0.5)]",
-    navIdle: "text-[#5A5A5F] hover:text-[#141416] hover:bg-black/[0.04]",
-    badge: "bg-[#9A7646]/10 text-[#86663B]",
-    overlay: "bg-white/95 backdrop-blur-xl border border-black/[0.05] shadow-[0_10px_30px_-8px_rgba(20,20,22,0.22)] text-[#141416]",
-    divider: "border-black/[0.06]",
-    divideX: "divide-black/[0.07]",
-    backdrop: "bg-[#141416]/40 backdrop-blur-[2px]",
-    ring: "ring-[1.5px] ring-[#141416]",
-    logo: "bg-[#141416] text-white",
-    segOn: "bg-white shadow-[0_6px_20px_-6px_rgba(20,20,22,0.25)]",
-    bar: "bg-[#E9E8E4]",
-    barFill: "bg-[#141416]",
-    footer: "bg-[#FAFAF8] border-t border-black/[0.06]",
+    page: "bg-[#f3eee6] text-[#41372e]",
+    header: "bg-[#f3eee6]/85 backdrop-blur-xl",
+    heading: "text-[#30251d]",
+    muted: "text-[#796a5a]",
+    accent: "text-[#9a6945]",
+    surface: "bg-[#fbf8f2] border border-[#76583f]/10 shadow-[0_10px_30px_rgba(58,42,28,0.07)]",
+    glass: "bg-[#fbf8f2]/80 backdrop-blur-xl backdrop-saturate-150 border border-white/75 shadow-[0_10px_30px_rgba(58,42,28,0.10)]",
+    soft: "bg-[#eee6da]",
+    softHover: "hover:bg-[#eee5d9]",
+    field: "border border-[#76583f]/15 bg-[#f7f1e8] text-[#30251d] placeholder:text-[#9b8a78] focus-within:border-[#a8734c] focus:border-[#a8734c]",
+    primary: "bg-[#39291f] text-[#fffaf2] hover:bg-[#503b2b]",
+    chip: "border border-[#76583f]/15 bg-[#fbf8f2] text-[#49382a] hover:border-[#9a6945]/40 hover:bg-[#eee5d9]",
+    chipOn: "border border-[#39291f] bg-[#39291f] text-[#fffaf2]",
+    ghost: "text-[#49382a] hover:bg-[#9a6945]/[0.08]",
+    navActive: "bg-[#39291f] text-[#fffaf2] shadow-[0_6px_16px_-6px_rgba(57,41,31,0.5)]",
+    navIdle: "text-[#51463b] hover:text-[#39291f] hover:bg-[#9a6945]/[0.08]",
+    badge: "bg-[#a8734c]/10 text-[#8a5c3b]",
+    overlay: "bg-[#fbf8f2]/95 backdrop-blur-xl border border-[#76583f]/12 shadow-[0_10px_30px_rgba(58,42,28,0.2)] text-[#30251d]",
+    divider: "border-[#76583f]/10",
+    divideX: "divide-[#624a37]/10",
+    backdrop: "bg-[#211811]/45 backdrop-blur-[2px]",
+    ring: "ring-[1.5px] ring-[#a8734c]",
+    logo: "bg-[#39291f] text-[#fffaf2]",
+    segOn: "bg-[#fbf8f2] shadow-[0_6px_20px_-6px_rgba(58,42,28,0.25)]",
+    bar: "bg-[#eee6da]",
+    barFill: "bg-[#a8734c]",
+    footer: "bg-[#fbf8f2] border-t border-[#76583f]/10",
   },
   dark: {
-    page: "bg-[#0E0E10] text-[#C9C9CD]",
-    heading: "text-[#F7F6F3]",
-    muted: "text-[#86868C]",
-    accent: "text-[#D8BC8E]",
-    surface: "bg-[#161618] border border-white/[0.06] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.6)]",
-    glass: "bg-[#161618]/75 backdrop-blur-xl backdrop-saturate-150 border border-white/[0.07] shadow-[0_8px_24px_-10px_rgba(0,0,0,0.6)]",
-    soft: "bg-[#1E1E21]",
-    softHover: "hover:bg-white/[0.06]",
-    field: "border border-white/[0.08] bg-[#161618] text-[#F7F6F3] placeholder:text-[#6E6E74] focus-within:border-white/25 focus:border-white/25",
-    primary: "bg-[#F4F1EA] text-[#141416] hover:bg-white",
-    chip: "border border-white/[0.08] bg-[#161618] text-[#C9C9CD] hover:border-white/20",
-    chipOn: "border border-[#F4F1EA] bg-[#F4F1EA] text-[#141416]",
-    ghost: "text-[#C9C9CD] hover:bg-white/[0.06]",
-    navActive: "bg-[#F4F1EA] text-[#141416]",
-    navIdle: "text-[#A1A1A6] hover:text-white hover:bg-white/[0.06]",
-    badge: "bg-[#D8BC8E]/12 text-[#D8BC8E]",
-    overlay: "bg-[#161618]/95 backdrop-blur-xl border border-white/[0.07] shadow-[0_10px_30px_rgba(0,0,0,0.5)] text-[#F7F6F3]",
-    divider: "border-white/[0.07]",
-    divideX: "divide-white/[0.08]",
-    backdrop: "bg-black/60 backdrop-blur-[2px]",
-    ring: "ring-[1.5px] ring-[#D8BC8E]",
-    logo: "bg-[#F4F1EA] text-[#141416]",
-    segOn: "bg-[#26262A] shadow-[0_6px_20px_-6px_rgba(0,0,0,0.6)]",
+    page: "bg-[#17120e] text-[#e9dfd2]",
+    header: "bg-[#17120e]/85 backdrop-blur-xl",
+    heading: "text-[#fff8ee]",
+    muted: "text-[#b6a48f]",
+    accent: "text-[#ddb17f]",
+    surface: "bg-[rgba(31,24,19,0.78)] border border-[#f1dcc2]/12 shadow-[0_14px_36px_rgba(0,0,0,0.4)]",
+    glass: "bg-[rgba(35,27,21,0.72)] backdrop-blur-xl backdrop-saturate-150 border border-[#f1dcc2]/15 shadow-[0_10px_30px_rgba(0,0,0,0.3)]",
+    soft: "bg-[#2b221a]",
+    softHover: "hover:bg-[#33281f]",
+    field: "border border-[#f1dcc2]/15 bg-[#2b221a] text-[#fff8ee] placeholder:text-[#8f7f6d] focus-within:border-[#c29362] focus:border-[#c29362]",
+    primary: "bg-[#c29362] text-[#21170f] hover:bg-[#d6aa7c]",
+    chip: "border border-[#f1dcc2]/15 bg-[#211a14] text-[#e9dfd2] hover:border-[#c29362]/50 hover:bg-[#2b221a]",
+    chipOn: "border border-[#c29362] bg-[#c29362] text-[#21170f]",
+    ghost: "text-[#e1d3c3] hover:bg-white/[0.08]",
+    navActive: "bg-[#c29362] text-[#21170f]",
+    navIdle: "text-[#e1d3c3] hover:text-[#fff8ee] hover:bg-white/[0.08]",
+    badge: "bg-[#c29362]/15 text-[#e2b886]",
+    overlay: "bg-[#211a14]/95 backdrop-blur-xl border border-[#f1dcc2]/12 shadow-[0_14px_36px_rgba(0,0,0,0.45)] text-[#fff8ee]",
+    divider: "border-[#f1dcc2]/10",
+    divideX: "divide-[#f1dcc2]/10",
+    backdrop: "bg-[#100b07]/75 backdrop-blur-[2px]",
+    ring: "ring-[1.5px] ring-[#c29362]",
+    logo: "bg-[#c29362] text-[#21170f]",
+    segOn: "bg-[#33271e] shadow-[0_6px_20px_-6px_rgba(0,0,0,0.6)]",
     bar: "bg-white/10",
-    barFill: "bg-[#D8BC8E]",
-    footer: "bg-[#0B0B0D] border-t border-white/[0.06]",
+    barFill: "bg-[#c29362]",
+    footer: "bg-[#17120e] border-t border-[#f1dcc2]/10",
   },
 };
 
@@ -537,7 +575,7 @@ export default function Listings() {
       <div aria-hidden="true" className="kn-bg pointer-events-none absolute inset-x-0 top-0 -z-10 h-[760px]" />
 
       {/* ---------------- هدر (هماهنگ با صفحه اصلی) ---------------- */}
-      <header className={`sticky top-0 z-40 h-16 transition-colors ${isDark ? "bg-[#0E0E10]/70" : "bg-white/70"} backdrop-blur-xl`}>
+      <header className={`sticky top-0 z-40 h-16 transition-colors ${t.header}`}>
         <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3 px-4 md:grid md:grid-cols-[1fr_auto_1fr] lg:px-8">
           <a href="/" aria-label="خانه‌نگار، صفحه اصلی" className="flex items-center gap-2.5">
             <span className={`grid h-10 w-10 place-items-center rounded-2xl shadow-md ${t.logo}`}>
@@ -599,14 +637,14 @@ export default function Listings() {
         ) : (
           /* موبایل و تبلت: جستجو + دکمه فیلتر */
           <div className="mt-5 flex items-center gap-2">
-            <label className={`flex h-12 flex-1 items-center gap-2.5 rounded-full px-4 ${t.field} shadow-[0_8px_24px_-14px_rgba(20,20,22,0.25)]`}>
+            <label className={`flex h-12 flex-1 items-center gap-2.5 rounded-full px-4 ${t.field} shadow-[0_8px_24px_-14px_rgba(57,41,31,0.2)]`}>
               <Icon name="search" size={17} className={t.muted} />
               <input value={filters.q} onChange={(e) => setF({ q: e.target.value })} placeholder="محله، خیابان یا عنوان ملک" className="w-full bg-transparent text-sm outline-none" />
               {filters.q && <button onClick={() => setF({ q: "" })} aria-label="پاک کردن" className={t.muted}><Icon name="close" size={15} /></button>}
             </label>
             <button onClick={() => setSheetOpen(true)} aria-label="فیلترها" className={`relative grid h-12 w-12 shrink-0 place-items-center rounded-full ${t.primary}`}>
               <Icon name="filter" size={18} />
-              {activeCount > 0 && <span className="absolute -left-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-[#B08A55] px-1 text-[10px] font-bold text-white">{fa(activeCount)}</span>}
+              {activeCount > 0 && <span className={`absolute -left-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white px-1 text-[10px] font-bold text-white ${isDark ? "bg-[#c29362]" : "bg-[#a8734c]"}`}>{fa(activeCount)}</span>}
             </button>
           </div>
         )}
@@ -660,9 +698,10 @@ export default function Listings() {
         {/* نقشه */}
         <section className={`${mapWrap} overflow-hidden`}>
           <div dir="ltr" className={`absolute inset-0 ${layer === "map" ? (isDark ? "kn-tiles-dark" : "kn-tiles-light") : ""}`}>
-            <MapContainer ref={setMap} center={[36.34, 59.45]} zoom={11} minZoom={9} maxZoom={18} maxBounds={MAX_BOUNDS} maxBoundsViscosity={0.9} zoomControl={false} className="h-full w-full">
+            <MapContainer center={[36.34, 59.45]} zoom={11} minZoom={9} maxZoom={18} maxBounds={MAX_BOUNDS} maxBoundsViscosity={0.9} zoomControl={false} className="h-full w-full">
+              <MapInstance onReady={setMap} />
               <TileLayer key={layer} url={TILES[layer].url} attribution={TILES[layer].attr} maxZoom={19} />
-              <Polygon positions={COVERAGE} interactive={false} pathOptions={{ color: isDark ? "#D8BC8E" : "#141416", weight: 1.2, dashArray: "4 7", fillColor: isDark ? "#D8BC8E" : "#9A7646", fillOpacity: 0.04 }} />
+              <Polygon positions={COVERAGE} interactive={false} pathOptions={{ color: isDark ? "#c29362" : "#39291f", weight: 1.2, dashArray: "4 7", fillColor: isDark ? "#c29362" : "#a8734c", fillOpacity: 0.04 }} />
               {clusters.map((c) => {
                 if (c.items.length === 1) {
                   const p = c.items[0];
@@ -714,8 +753,8 @@ export default function Listings() {
                 <>
                   <div className={`hidden rounded-full px-4 py-3 text-xs sm:flex sm:items-center sm:gap-4 ${t.overlay}`}>
                     <span className="font-bold">{fa(PROPERTIES.length)} ملک ثبت‌شده</span>
-                    <span className="flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${isDark ? "bg-[#F4F1EA]" : "bg-[#141416]"}`} />فروش</span>
-                    <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#B08A55]" />اجاره</span>
+                    <span className="flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${isDark ? "bg-[#f1e4d3]" : "bg-[#39291f]"}`} />فروش</span>
+                    <span className="flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${isDark ? "bg-[#c29362]" : "bg-[#a8734c]"}`} />اجاره</span>
                   </div>
                   <button onClick={() => setShowAll(false)} className={`flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium ${t.overlay}`}>
                     <Icon name="close" size={15} /> بستن
@@ -1032,7 +1071,7 @@ function FilterBar({ t, filters, setF, flyToCity, cityCounts, moreCount, onMore 
       ))}
       <button onClick={() => { setOpen(null); onMore(); }} className={`relative mr-1 flex h-full shrink-0 items-center gap-2 rounded-full px-6 text-[13px] font-medium transition ${t.primary}`}>
         <Icon name="filter" size={16} /> فیلترها
-        {moreCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#B08A55] px-1 text-[10px] font-bold text-white">{fa(moreCount)}</span>}
+        {moreCount > 0 && <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-bold text-white ${isDark ? "bg-[#c29362]" : "bg-[#a8734c]"}`}>{fa(moreCount)}</span>}
       </button>
     </div>
   );
@@ -1097,9 +1136,9 @@ function FilterPanel({ t, filters, setF, full, cityCounts, flyToCity, sort, setS
   );
 }
 
-function Switch({ on }) {
+function Switch({ on, t }) {
   return (
-    <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-[#141416] kn-dark-switch" : "bg-black/15 kn-dark-switch-off"}`}>
+    <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? t.primary : t.soft}`}>
       <span className={`absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow transition-all ${on ? "right-[23px]" : "right-[3px]"}`} />
     </span>
   );
@@ -1109,9 +1148,9 @@ function ShowAllBanner({ t, isDark, count, cities, onOpen }) {
   return (
     <button onClick={onOpen} className={`group relative flex w-full items-center gap-4 overflow-hidden rounded-[24px] p-3 text-right transition hover:-translate-y-0.5 ${t.surface}`}>
       <span className="kn-mini-map relative grid h-16 w-20 shrink-0 place-items-center overflow-hidden rounded-[16px] sm:w-24" data-theme={isDark ? "dark" : "light"}>
-        <span className="kn-ping absolute h-3 w-3 rounded-full bg-[#B08A55]" style={{ top: "32%", right: "30%" }} />
-        <span className={`absolute h-2 w-2 rounded-full ${isDark ? "bg-[#F4F1EA]" : "bg-[#141416]"}`} style={{ top: "58%", right: "58%" }} />
-        <span className={`absolute h-2 w-2 rounded-full ${isDark ? "bg-[#F4F1EA]" : "bg-[#141416]"}`} style={{ top: "40%", right: "70%" }} />
+        <span className={`kn-ping absolute h-3 w-3 rounded-full ${isDark ? "bg-[#c29362]" : "bg-[#a8734c]"}`} style={{ top: "32%", right: "30%" }} />
+        <span className={`absolute h-2 w-2 rounded-full ${isDark ? "bg-[#f1e4d3]" : "bg-[#39291f]"}`} style={{ top: "58%", right: "58%" }} />
+        <span className={`absolute h-2 w-2 rounded-full ${isDark ? "bg-[#f1e4d3]" : "bg-[#39291f]"}`} style={{ top: "40%", right: "70%" }} />
       </span>
       <span className="min-w-0 flex-1">
         <span className={`block text-[15px] font-bold ${t.heading}`}>نقشه همه املاک ثبت‌شده</span>
@@ -1241,21 +1280,21 @@ function PropertyCard({ p, t, active, saved, onSave, onMap, onDetail, onHover })
       onMouseEnter={() => onHover(p.id)}
       onMouseLeave={() => onHover(null)}
       aria-label={`${p.title} — نمایش روی نقشه`}
-      className={`group cursor-pointer overflow-hidden rounded-[24px] p-2 outline-none transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_40px_-20px_rgba(20,20,22,0.3)] focus-visible:-translate-y-1 ${t.surface} ${active ? t.ring : ""}`}
+      className={`group cursor-pointer overflow-hidden rounded-[24px] p-2 outline-none transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_40px_-20px_rgba(58,42,28,0.3)] focus-visible:-translate-y-1 ${t.surface} ${active ? t.ring : ""}`}
     >
       <div className="relative aspect-[16/11] overflow-hidden rounded-[18px]">
         <img src={p.image} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.05]" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent opacity-0 transition group-hover:opacity-100" />
         <div className="absolute inset-x-2.5 top-2.5 flex items-start justify-between">
-          <span className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-[#141416] backdrop-blur">{p.deal === "sale" ? "فروش" : "رهن و اجاره"}</span>
-          <button onClick={stop(onSave)} aria-label="ذخیره" className={`grid h-8 w-8 place-items-center rounded-full bg-white/90 backdrop-blur transition hover:scale-110 ${saved ? "text-[#B5523B]" : "text-[#141416]"}`}>
+          <span className="rounded-full bg-[#fbf8f2]/95 px-2.5 py-1 text-[11px] font-medium text-[#39291f] backdrop-blur">{p.deal === "sale" ? "فروش" : "رهن و اجاره"}</span>
+          <button onClick={stop(onSave)} aria-label="ذخیره" className={`grid h-8 w-8 place-items-center rounded-full bg-[#fbf8f2]/95 backdrop-blur transition hover:scale-110 ${saved ? t.accent : "text-[#39291f]"}`}>
             <Icon name="heart" size={15} fill={saved ? "currentColor" : "none"} />
           </button>
         </div>
         {p.tag && (
-          <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-full bg-[#141416]/70 px-2.5 py-1 text-[11px] text-white backdrop-blur"><Icon name="sparkle" size={11} />{p.tag}</span>
+          <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-full bg-[#39291f]/80 px-2.5 py-1 text-[11px] text-white backdrop-blur"><Icon name="sparkle" size={11} />{p.tag}</span>
         )}
-        <span className="absolute bottom-2.5 left-2.5 flex translate-y-1 items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#141416] opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
+        <span className="absolute bottom-2.5 left-2.5 flex translate-y-1 items-center gap-1 rounded-full bg-[#fbf8f2]/95 px-2.5 py-1 text-[11px] font-medium text-[#39291f] opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
           <Icon name="pin" size={12} /> روی نقشه
         </span>
       </div>
@@ -1390,8 +1429,8 @@ function DetailModal({ p, t, saved, onSave, onClose, onMap, myViews, visitor, on
         <div className="relative p-2 pb-0">
           <img src={p.image} alt={p.title} className="h-60 w-full rounded-[22px] object-cover sm:h-80" />
           <div className="absolute inset-x-5 top-5 flex justify-between">
-            <button onClick={onClose} aria-label="بستن" className="grid h-10 w-10 place-items-center rounded-full bg-white/90 text-[#141416] backdrop-blur"><Icon name="close" size={17} /></button>
-            <button onClick={onSave} aria-label="ذخیره" className={`grid h-10 w-10 place-items-center rounded-full bg-white/90 backdrop-blur ${saved ? "text-[#B5523B]" : "text-[#141416]"}`}>
+            <button onClick={onClose} aria-label="بستن" className="grid h-10 w-10 place-items-center rounded-full bg-[#fbf8f2]/95 text-[#39291f] backdrop-blur"><Icon name="close" size={17} /></button>
+            <button onClick={onSave} aria-label="ذخیره" className={`grid h-10 w-10 place-items-center rounded-full bg-[#fbf8f2]/95 backdrop-blur ${saved ? t.accent : "text-[#39291f]"}`}>
               <Icon name="heart" size={17} fill={saved ? "currentColor" : "none"} />
             </button>
           </div>
@@ -1522,11 +1561,11 @@ function AgentPanel({ t, visitor, views, onClose }) {
 
   const Row = ({ r, showProperty }) => (
     <div className="flex items-center gap-3 py-3">
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold ${r.count >= 5 ? "bg-[#B08A55] text-white" : t.soft}`}>{r.name.trim()[0]}</span>
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold ${r.count >= 5 ? t.primary : t.soft}`}>{r.name.trim()[0]}</span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className={`truncate text-sm font-bold ${t.heading}`}>{r.name}</p>
-          {r.count >= 5 && <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-[#B08A55]/15 px-2 py-0.5 text-[10px] font-bold text-[#9A7646]"><Icon name="flame" size={11} />علاقه‌مند جدی</span>}
+          {r.count >= 5 && <span className={`flex shrink-0 items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${t.badge}`}><Icon name="flame" size={11} />علاقه‌مند جدی</span>}
         </div>
         <p className={`truncate text-[11px] ${t.muted}`}>{showProperty ? `${r.p.title} · ` : ""}آخرین بازدید {r.last}</p>
         <div className={`mt-1.5 h-1 w-full overflow-hidden rounded-full ${t.bar}`}><div className={`h-full rounded-full ${t.barFill}`} style={{ width: `${(r.count / max) * 100}%` }} /></div>
@@ -1603,9 +1642,9 @@ function Footer({ t, isDark, onCity, onAgent }) {
         {items.map((x) => (
           <li key={x.l}>
             {x.onClick ? (
-              <button onClick={x.onClick} className={`text-[13px] transition hover:translate-x-[-2px] ${t.muted} hover:opacity-100 ${isDark ? "hover:text-white" : "hover:text-[#141416]"}`}>{x.l}</button>
+              <button onClick={x.onClick} className={`text-[13px] transition hover:translate-x-[-2px] ${t.muted} hover:opacity-100 ${isDark ? "hover:text-[#fff8ee]" : "hover:text-[#39291f]"}`}>{x.l}</button>
             ) : (
-              <a href={x.href || "#"} className={`text-[13px] transition ${t.muted} ${isDark ? "hover:text-white" : "hover:text-[#141416]"}`}>{x.l}</a>
+              <a href={x.href || "#"} className={`text-[13px] transition ${t.muted} ${isDark ? "hover:text-[#fff8ee]" : "hover:text-[#39291f]"}`}>{x.l}</a>
             )}
           </li>
         ))}
@@ -1616,14 +1655,14 @@ function Footer({ t, isDark, onCity, onAgent }) {
     <footer id="contact" className={`relative mt-24 pb-28 md:pb-0 ${t.footer}`}>
       <div className="mx-auto max-w-[1600px] px-4 lg:px-8">
         {/* فراخوان ثبت ملک */}
-        <div id="sell" className={`relative -translate-y-1/2 overflow-hidden rounded-[28px] px-6 py-7 sm:px-10 ${isDark ? "bg-[#F4F1EA] text-[#141416]" : "bg-[#141416] text-white"}`}>
+        <div id="sell" className={`relative -translate-y-1/2 overflow-hidden rounded-[28px] px-6 py-7 sm:px-10 ${isDark ? "bg-[#c29362] text-[#21170f]" : "bg-[#39291f] text-[#fffaf2]"}`}>
           <div aria-hidden="true" className="kn-cta-glow absolute inset-0" />
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-xl font-extrabold sm:text-2xl">ملک‌تان را با خانه‌نگار بفروشید</p>
               <p className="mt-1.5 text-sm opacity-70">ثبت رایگان آگهی، عکاسی حرفه‌ای و نمایش روی نقشه برای هزاران خریدار در مشهد.</p>
             </div>
-            <a href="#sell" className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition hover:scale-[1.03] ${isDark ? "bg-[#141416] text-white" : "bg-white text-[#141416]"}`}>
+            <a href="#sell" className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition hover:scale-[1.03] ${isDark ? "bg-[#21170f] text-[#fff8ee]" : "bg-[#fbf8f2] text-[#39291f]"}`}>
               ثبت رایگان ملک <Icon name="arrow" size={15} />
             </a>
           </div>
@@ -1688,49 +1727,49 @@ const css = `
 .kn-scroll{scrollbar-width:none}
 .kn-scroll::-webkit-scrollbar{display:none}
 .kn-bg{background:
-  radial-gradient(55% 60% at 88% -8%, rgba(200,165,116,.18), transparent 70%),
-  radial-gradient(45% 50% at 5% -5%, rgba(20,20,22,.05), transparent 70%)}
+  radial-gradient(55% 60% at 88% -8%, rgba(168,115,76,.16), transparent 70%),
+  radial-gradient(45% 50% at 5% -5%, rgba(57,41,31,.05), transparent 70%)}
 .kn-bg::after{content:"";position:absolute;inset:0;
-  background-image:radial-gradient(rgba(20,20,22,.08) 1px, transparent 1.3px);background-size:22px 22px;
+  background-image:radial-gradient(rgba(57,41,31,.07) 1px, transparent 1.3px);background-size:22px 22px;
   -webkit-mask-image:radial-gradient(70% 90% at 70% 0%, #000 20%, transparent 75%);mask-image:radial-gradient(70% 90% at 70% 0%, #000 20%, transparent 75%)}
-.kn-dark .kn-bg{background:radial-gradient(55% 60% at 88% -8%, rgba(216,188,142,.10), transparent 70%)}
+.kn-dark .kn-bg{background:radial-gradient(55% 60% at 88% -8%, rgba(194,147,98,.12), transparent 70%)}
 .kn-dark .kn-bg::after{background-image:radial-gradient(rgba(255,255,255,.06) 1px, transparent 1.3px)}
-.kn-cta-glow{background:radial-gradient(40% 120% at 0% 50%, rgba(200,165,116,.35), transparent 70%),radial-gradient(30% 80% at 100% 0%, rgba(255,255,255,.08), transparent 70%)}
-.kn-dark .kn-cta-glow{background:radial-gradient(40% 120% at 0% 50%, rgba(176,138,85,.25), transparent 70%)}
-.kn-dark .kn-dark-switch{background:#D8BC8E}
-.kn-dark .kn-dark-switch-off{background:rgba(255,255,255,.15)}
-.leaflet-container{font-family:'Vazirmatn',system-ui,sans-serif;background:#ECEBE7}
-.kn-dark .leaflet-container{background:#18181A}
+.kn-cta-glow{background:radial-gradient(40% 120% at 0% 50%, rgba(168,115,76,.28), transparent 70%),radial-gradient(30% 80% at 100% 0%, rgba(255,255,255,.08), transparent 70%)}
+.kn-dark .kn-cta-glow{background:radial-gradient(40% 120% at 0% 50%, rgba(194,147,98,.22), transparent 70%)}
+.leaflet-container{font-family:'Vazirmatn',system-ui,sans-serif;background:#f3eee6}
+.kn-dark .leaflet-container{background:#211a14}
 .leaflet-control-attribution{font-size:10px;border-radius:8px 0 0 0;background:rgba(255,255,255,.7)!important}
 .kn-pin-wrap{background:none;border:0}
 .kn-pin{position:absolute;transform:translate(-50%,-100%);direction:rtl;white-space:nowrap;
-  background:#fff;color:#141416;font:700 12px/1 'Vazirmatn',system-ui,sans-serif;
-  padding:8px 11px;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 16px rgba(20,20,22,.18);
+  background:#fbf8f2;color:#39291f;font:700 12px/1 'Vazirmatn',system-ui,sans-serif;
+  padding:8px 11px;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 16px rgba(57,41,31,.18);
   transition:transform .2s ease,background .2s ease,color .2s ease;cursor:pointer}
 .kn-pin::after{content:"";position:absolute;left:50%;bottom:-4px;width:8px;height:8px;background:inherit;transform:translateX(-50%) rotate(45deg);border-radius:1px}
 .kn-pin:hover{transform:translate(-50%,-100%) scale(1.06)}
-.kn-pin.is-active{background:#141416;color:#fff;transform:translate(-50%,-100%) scale(1.12)}
-.kn-pin.is-sale{background:#141416;color:#fff}
-.kn-pin.is-rent{background:#B08A55;color:#fff}
-.kn-pin.is-sale.is-active,.kn-pin.is-rent.is-active{background:#fff;color:#141416;box-shadow:0 0 0 2px #141416,0 8px 20px rgba(0,0,0,.25)}
-.kn-dark .kn-pin.is-active{background:#D8BC8E;color:#141416}
-.kn-dark .kn-pin.is-sale{background:#F4F1EA;color:#141416}
+.kn-pin.is-active{background:#39291f;color:#fffaf2;transform:translate(-50%,-100%) scale(1.12)}
+.kn-pin.is-sale{background:#39291f;color:#fffaf2}
+.kn-pin.is-rent{background:#a8734c;color:#fffaf2}
+.kn-pin.is-sale.is-active,.kn-pin.is-rent.is-active{background:#fbf8f2;color:#39291f;box-shadow:0 0 0 2px #39291f,0 8px 20px rgba(0,0,0,.25)}
+.kn-dark .kn-pin.is-active{background:#c29362;color:#21170f}
+.kn-dark .kn-pin.is-sale{background:#f1e4d3;color:#21170f}
+.kn-dark .kn-pin.is-rent{background:#a8734c;color:#fff8ee}
+.kn-dark .kn-pin.is-sale.is-active,.kn-dark .kn-pin.is-rent.is-active{background:#211a14;color:#fff8ee;box-shadow:0 0 0 2px #c29362,0 8px 20px rgba(0,0,0,.4)}
 .kn-cluster{position:absolute;transform:translate(-50%,-50%);width:var(--s);height:var(--s);border-radius:999px;display:grid;place-items:center;
-  background:#141416;color:#fff;font:800 13px/1 'Vazirmatn',system-ui,sans-serif;cursor:pointer;
-  box-shadow:0 0 0 6px rgba(20,20,22,.12),0 8px 20px rgba(20,20,22,.25);transition:transform .2s ease}
+  background:#39291f;color:#fffaf2;font:800 13px/1 'Vazirmatn',system-ui,sans-serif;cursor:pointer;
+  box-shadow:0 0 0 6px rgba(57,41,31,.12),0 8px 20px rgba(57,41,31,.25);transition:transform .2s ease}
 .kn-cluster:hover,.kn-cluster.is-active{transform:translate(-50%,-50%) scale(1.12)}
-.kn-dark .kn-cluster{background:#F4F1EA;color:#141416;box-shadow:0 0 0 6px rgba(244,241,234,.15),0 8px 20px rgba(0,0,0,.5)}
+.kn-dark .kn-cluster{background:#c29362;color:#21170f;box-shadow:0 0 0 6px rgba(194,147,98,.15),0 8px 20px rgba(0,0,0,.5)}
 .kn-tiles-light .leaflet-tile-pane{filter:grayscale(1) brightness(1.04) contrast(.88)}
 .kn-tiles-dark .leaflet-tile-pane{filter:grayscale(1) invert(1) brightness(.78) contrast(.9)}
 .kn-mini-map{background:
-  linear-gradient(90deg,transparent 47%,rgba(20,20,22,.08) 47% 53%,transparent 53%),
-  linear-gradient(0deg,transparent 60%,rgba(20,20,22,.08) 60% 66%,transparent 66%),
-  linear-gradient(35deg,transparent 30%,rgba(20,20,22,.06) 30% 36%,transparent 36%),#F1EFEA}
+  linear-gradient(90deg,transparent 47%,rgba(57,41,31,.08) 47% 53%,transparent 53%),
+  linear-gradient(0deg,transparent 60%,rgba(57,41,31,.08) 60% 66%,transparent 66%),
+  linear-gradient(35deg,transparent 30%,rgba(57,41,31,.06) 30% 36%,transparent 36%),#f3eee6}
 .kn-mini-map[data-theme=dark]{background:
   linear-gradient(90deg,transparent 47%,rgba(255,255,255,.08) 47% 53%,transparent 53%),
   linear-gradient(0deg,transparent 60%,rgba(255,255,255,.08) 60% 66%,transparent 66%),
-  linear-gradient(35deg,transparent 30%,rgba(255,255,255,.06) 30% 36%,transparent 36%),#1E1E21}
-@keyframes knPing{0%{box-shadow:0 0 0 0 rgba(176,138,85,.6)}100%{box-shadow:0 0 0 12px rgba(176,138,85,0)}}
+  linear-gradient(35deg,transparent 30%,rgba(255,255,255,.06) 30% 36%,transparent 36%),#211a14}
+@keyframes knPing{0%{box-shadow:0 0 0 0 rgba(168,115,76,.6)}100%{box-shadow:0 0 0 12px rgba(168,115,76,0)}}
 .kn-ping{animation:knPing 1.8s ease-out infinite}
 @keyframes knUp{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
 @keyframes knFade{from{opacity:0}to{opacity:1}}
