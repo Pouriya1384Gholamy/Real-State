@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Polygon, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -154,6 +155,15 @@ const NAV_LINKS = [
   { label: "تماس با ما", icon: "mail", href: "#contact" },
 ];
 
+const QUICK_LINKS = [
+  { label: "خانه", icon: "home" },
+  { label: "خرید ملک", icon: "search" },
+  { label: "اجاره", icon: "building" },
+  { label: "ملک‌های ذخیره‌شده", icon: "heart" },
+  { label: "پرسش از مشاور", icon: "chat" },
+  { label: "فروش ملک", icon: "layers" },
+];
+
 // نمونه آمار بازدید کاربران (برای نمایش پنل مشاور؛ با داده‌های سرور جایگزین شود)
 const SAMPLE_VIEWS = [
   { visitorId: "v1", name: "علی محمدی", phone: "09151234567", propertyId: 1, count: 7, last: "۲ ساعت پیش" },
@@ -236,6 +246,11 @@ const THEMES = {
     bar: "bg-[#eee6da]",
     barFill: "bg-[#a8734c]",
     footer: "bg-[#fbf8f2] border-t border-[#76583f]/10",
+    radialDisc: "border-[#76583f]/10 bg-[#fbf8f2]/85 shadow-[0_24px_60px_rgba(58,42,28,0.18)]",
+    radialRing: "border-[#76583f]/15",
+    radialItem: "border border-[#76583f]/10 bg-[#fbf8f2] text-[#49382a] hover:bg-[#eee5d9]",
+    radialLabel: "text-[#39291f]",
+    radialTrigger: "border-white bg-[#fbf8f2]/90 text-[#49382a] shadow-[0_12px_30px_rgba(58,42,28,0.2)]",
   },
   dark: {
     page: "bg-[#17120e] text-[#e9dfd2]",
@@ -265,6 +280,11 @@ const THEMES = {
     bar: "bg-white/10",
     barFill: "bg-[#c29362]",
     footer: "bg-[#17120e] border-t border-[#f1dcc2]/10",
+    radialDisc: "border-[#f1dcc2]/10 bg-[rgba(31,24,19,0.82)] shadow-[0_24px_60px_rgba(0,0,0,0.5)]",
+    radialRing: "border-[#f1dcc2]/20",
+    radialItem: "border border-[#f1dcc2]/15 bg-white/10 text-[#fff8ee] hover:bg-white/20",
+    radialLabel: "text-[#fff8ee]",
+    radialTrigger: "border-[#f1dcc2]/30 bg-[rgba(31,24,19,0.82)] text-[#fff8ee] shadow-[0_12px_30px_rgba(0,0,0,0.4)]",
   },
 };
 
@@ -284,6 +304,7 @@ const PATHS = {
   area: "M4 4h16v16H4zM4 9h5M15 4v5M20 15h-5M9 20v-5",
   pin: "M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zm0-9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   close: "M18 6 6 18M6 6l12 12",
+  dots: "M7 7h.01M17 7h.01M7 17h.01M17 17h.01",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   layers: "m12 3 9 5-9 5-9-5zM3 13l9 5 9-5",
@@ -353,7 +374,7 @@ export default function Listings() {
   const [view, setView] = useState("list"); // موبایل: list | map
   const [showAll, setShowAll] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [activeQuick, setActiveQuick] = useState("خانه");
   const [agentOpen, setAgentOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("panel") === "agent");
   const [regionOpen, setRegionOpen] = useState(false);
   const [map, setMap] = useState(null);
@@ -407,16 +428,15 @@ export default function Listings() {
 
   // قفل اسکرول هنگام باز بودن لایه‌های تمام‌صفحه
   useEffect(() => {
-    const lock = showAll || sheetOpen || detail || agentOpen || profileOpen || (view === "map" && !isLg);
+    const lock = showAll || sheetOpen || detail || agentOpen || (view === "map" && !isLg);
     document.body.style.overflow = lock ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
-  }, [showAll, sheetOpen, detail, view, isLg, agentOpen, profileOpen]);
+  }, [showAll, sheetOpen, detail, view, isLg, agentOpen]);
 
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       if (detail) setDetail(null);
-      else if (profileOpen) setProfileOpen(false);
       else if (agentOpen) setAgentOpen(false);
       else if (sheetOpen) setSheetOpen(false);
       else if (regionOpen) setRegionOpen(false);
@@ -424,7 +444,7 @@ export default function Listings() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [detail, sheetOpen, showAll, agentOpen, profileOpen, regionOpen]);
+  }, [detail, sheetOpen, showAll, agentOpen, regionOpen]);
 
   const filtered = useMemo(() => {
     const f = filters;
@@ -604,9 +624,9 @@ export default function Listings() {
               <Icon name="heart" size={17} fill={saved.length ? "currentColor" : "none"} />
               {saved.length > 0 && <span className={`absolute -left-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[10px] font-bold ${t.primary}`}>{fa(saved.length)}</span>}
             </button>
-            <button onClick={() => setProfileOpen(true)} aria-label="ورود و ثبت‌نام" title={visitor ? visitor.name : "ورود و ثبت‌نام"} className={`grid h-10 w-10 place-items-center rounded-full transition hover:scale-105 ${t.glass}`}>
+            <Link to="/user" aria-label="حساب کاربری" title={visitor ? visitor.name : "حساب کاربری"} className={`grid h-10 w-10 place-items-center rounded-full transition hover:scale-105 ${t.glass}`}>
               {visitor ? <span className={`text-sm font-bold ${t.heading}`}>{visitor.name.trim()[0]}</span> : <Icon name="user" size={18} />}
-            </button>
+            </Link>
           </div>
         </div>
       </header>
@@ -845,6 +865,7 @@ export default function Listings() {
       <Footer t={t} isDark={isDark} onCity={(name) => { flyToCity(name); window.scrollTo({ top: 0, behavior: "smooth" }); }} onAgent={() => setAgentOpen(true)} />
 
       {/* موبایل: نوار ناوبری پایین (مثل صفحه اصلی) */}
+      {!showAll && <RadialMenu active={activeQuick} onSelect={setActiveQuick} t={t} />}
       {!showAll && <BottomNav t={t} active={activeNav} onSelect={onNav} />}
 
       {/* فیلترها: شیت موبایل / کشوی دسکتاپ */}
@@ -882,7 +903,6 @@ export default function Listings() {
         />
       )}
 
-      {profileOpen && <ProfileDialog t={t} visitor={visitor} onClose={() => setProfileOpen(false)} onSave={(d) => { saveVisitor(d); setProfileOpen(false); }} />}
       {agentOpen && <AgentPanel t={t} visitor={visitor} views={views} onClose={() => setAgentOpen(false)} />}
     </div>
   );
@@ -891,6 +911,104 @@ export default function Listings() {
 /* ============================================================
    اجزا
    ============================================================ */
+function RadialMenu({ active, onSelect, t }) {
+  const [open, setOpen] = useState(false);
+  const isMobile = useMedia("(max-width: 767px)");
+  const radius = isMobile ? 88 : 92;
+  const shift = isMobile ? { x: 100, y: -150 } : { x: 100, y: 0 };
+
+  useEffect(() => {
+    const onKey = (event) => event.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <>
+      {open && (
+        <button
+          type="button"
+          aria-label="بستن منوی سریع"
+          onClick={() => setOpen(false)}
+          className={`fixed inset-0 z-40 cursor-default backdrop-blur-[3px] md:bg-transparent md:backdrop-blur-none ${t.backdrop}`}
+        />
+      )}
+      <div className="fixed bottom-[calc(12px+env(safe-area-inset-bottom))] left-3 z-50">
+        <div
+          className="relative h-[64px] w-[64px] transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] md:h-[56px] md:w-[56px]"
+          style={{ transform: open ? `translate(${shift.x}px, ${shift.y}px)` : "translate(0,0)" }}
+        >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border backdrop-blur-2xl transition-all duration-500 ${t.radialDisc} ${
+              open ? "h-[250px] w-[250px] opacity-100" : "h-[56px] w-[56px] opacity-0"
+            }`}
+          />
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-1/2 top-1/2 h-[184px] w-[184px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed transition-all duration-500 ${t.radialRing} ${
+              open ? "scale-100 opacity-100" : "scale-50 opacity-0"
+            }`}
+          />
+          <ul id="properties-radial-items" className="absolute inset-0">
+            {QUICK_LINKS.map((item, index) => {
+              const angle = (-90 + (360 / QUICK_LINKS.length) * index) * (Math.PI / 180);
+              const x = Math.cos(angle) * radius;
+              const y = Math.sin(angle) * radius;
+              const isActive = active === item.label;
+              return (
+                <li
+                  key={item.label}
+                  className="absolute left-1/2 top-1/2 transition-all duration-500 ease-[cubic-bezier(.2,.8,.2,1)]"
+                  style={{
+                    transform: open
+                      ? `translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) scale(1)`
+                      : "translate(-50%, -50%) scale(0.3)",
+                    opacity: open ? 1 : 0,
+                    transitionDelay: open ? `${index * 40}ms` : "0ms",
+                    pointerEvents: open ? "auto" : "none",
+                  }}
+                >
+                  <button
+                    type="button"
+                    title={item.label}
+                    aria-label={item.label}
+                    tabIndex={open ? 0 : -1}
+                    onClick={() => {
+                      onSelect(item.label);
+                      setOpen(false);
+                    }}
+                    className={`group grid h-12 w-12 place-items-center rounded-full transition-all duration-200 hover:scale-110 ${
+                      isActive ? `${t.primary} shadow-lg` : t.radialItem
+                    }`}
+                  >
+                    <Icon name={item.icon} size={18} />
+                    <span className={`pointer-events-none absolute -bottom-5 whitespace-nowrap text-[10px] font-medium opacity-0 transition-opacity group-hover:opacity-100 ${t.radialLabel}`}>
+                      {item.label}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <button
+            type="button"
+            aria-label={open ? "بستن منوی سریع" : "باز کردن منوی سریع"}
+            aria-expanded={open}
+            aria-controls="properties-radial-items"
+            onClick={() => setOpen((value) => !value)}
+            className={`relative z-10 grid h-[64px] w-[64px] place-items-center rounded-[22px] border backdrop-blur-xl transition-all duration-300 active:scale-95 md:h-[56px] md:w-[56px] md:rounded-full md:hover:scale-105 ${t.radialTrigger}`}
+          >
+            <span className={`transition-transform duration-500 ${open ? "rotate-90" : "rotate-0"}`}>
+              <Icon name={open ? "close" : "dots"} size={20} strokeWidth={1.9} />
+            </span>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function ThemeToggle({ isDark, onToggle, t }) {
   return (
     <button onClick={onToggle} aria-label={isDark ? "فعال‌سازی حالت روشن" : "فعال‌سازی حالت تیره"} className={`relative grid h-10 w-10 place-items-center overflow-hidden rounded-full transition hover:scale-105 ${t.glass}`}>
@@ -906,7 +1024,7 @@ function BottomNav({ t, active, onSelect }) {
   const [tapped, setTapped] = useState(null);
   const width = 100 / NAV_LINKS.length;
   return (
-    <nav aria-label="منوی اصلی" className={`fixed bottom-[calc(12px+env(safe-area-inset-bottom))] inset-x-3 z-40 h-[64px] rounded-[22px] p-1.5 md:hidden ${t.glass}`}>
+    <nav aria-label="منوی اصلی" className={`fixed bottom-[calc(12px+env(safe-area-inset-bottom))] left-[88px] right-3 z-40 h-[64px] rounded-[22px] p-1.5 md:hidden ${t.glass}`}>
       <div className="relative flex h-full items-stretch">
         <span aria-hidden="true" className={`absolute inset-y-0 rounded-[16px] transition-[right] duration-500 ease-[cubic-bezier(.34,1.4,.5,1)] ${t.navActive}`} style={{ width: `${width}%`, right: `${index * width}%` }} />
         {NAV_LINKS.map((link, i) => {
@@ -1497,31 +1615,6 @@ function LeadForm({ t, onSave }) {
         <button disabled={!ok} className={`h-11 shrink-0 rounded-full px-5 text-sm font-medium transition disabled:opacity-40 ${t.primary}`}>ثبت</button>
       </div>
     </form>
-  );
-}
-
-function ProfileDialog({ t, visitor, onClose, onSave }) {
-  const [name, setName] = useState(visitor?.name || "");
-  const [phone, setPhone] = useState(visitor?.phone || "");
-  const ok = name.trim().length > 1 && validPhone(phone);
-  return (
-    <div className="fixed inset-0 z-[85] grid place-items-center p-4">
-      <div className={`kn-fade absolute inset-0 ${t.backdrop}`} onClick={onClose} />
-      <form onSubmit={(e) => { e.preventDefault(); ok && onSave({ name: name.trim(), phone: normPhone(phone) }); }} className={`kn-pop relative w-full max-w-sm rounded-[28px] p-6 ${t.surface}`}>
-        <button type="button" onClick={onClose} aria-label="بستن" className={`absolute left-4 top-4 grid h-9 w-9 place-items-center rounded-full ${t.ghost}`}><Icon name="close" size={16} /></button>
-        <span className={`grid h-12 w-12 place-items-center rounded-2xl ${t.logo}`}><Icon name="user" size={20} /></span>
-        <p className={`mt-4 text-lg font-bold ${t.heading}`}>{visitor ? "حساب من" : "ورود سریع"}</p>
-        <p className={`mt-1 text-xs leading-6 ${t.muted}`}>با ثبت نام و شماره، مشاور ملک‌هایی را که دوست داشته‌اید می‌بیند و با شما تماس می‌گیرد.</p>
-        <label className={`mt-5 block text-xs font-medium ${t.heading}`}>نام و نام خانوادگی
-          <input value={name} onChange={(e) => setName(e.target.value)} className={`mt-1.5 h-11 w-full rounded-xl px-4 text-sm outline-none ${t.field}`} />
-        </label>
-        <label className={`mt-3 block text-xs font-medium ${t.heading}`}>شماره موبایل
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" placeholder="09xx xxx xxxx" className={`mt-1.5 h-11 w-full rounded-xl px-4 text-right text-sm outline-none ${t.field}`} />
-        </label>
-        {phone && !validPhone(phone) && <p className="mt-1.5 text-[11px] text-[#B5523B]">شماره را به شکل ۰۹۱۲۳۴۵۶۷۸۹ وارد کنید.</p>}
-        <button disabled={!ok} className={`mt-5 h-12 w-full rounded-full text-sm font-medium transition disabled:opacity-40 ${t.primary}`}>ذخیره</button>
-      </form>
-    </div>
   );
 }
 

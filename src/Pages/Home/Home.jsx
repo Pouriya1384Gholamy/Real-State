@@ -749,18 +749,14 @@ export default function Home() {
                   </p>
                 </form>
               )}
-              <button
-                type="button"
-                aria-label="ورود و ثبت‌نام"
-                title="ورود و ثبت‌نام"
-                onClick={() => {
-                  setLoginOpen(true);
-                  setSearchOpen(false);
-                }}
+              <Link
+                to="/user"
+                aria-label="حساب کاربری"
+                title="حساب کاربری"
                 className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform hover:scale-105 ${t.glass} ${t.iconBtn}`}
               >
                 <Icon name="user" size={18} />
-              </button>
+              </Link>
             </div>
           </header>
 
